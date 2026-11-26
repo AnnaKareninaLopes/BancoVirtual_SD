@@ -1,0 +1,55 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+.kotlin
+
+### IntelliJ IDEA ###
+# pasta inteira: são configurações pessoais de cada um (cada pessoa abre pelo pom.xml)
+.idea/
+*.iws
+*.iml
+*.ipr
+
+### Eclipse ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Mac OS ###
+.DS_Store
+
+### Windows ###
+Thumbs.db
+desktop.ini
+
+### Banco Virtual: arquivos gerados ao rodar ###
+# estado salvo em disco por cada réplica (cada um gera o seu)
+estado/
+*.bin
+# logs
+*.log
+logs/
+
+praticas/
+
+### Material da disciplina (o grupo já tem; repositório é público) ###
+praticas/
+docs/SD_TRABALHO - Banco Virtual.pdf

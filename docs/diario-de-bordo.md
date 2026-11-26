@@ -1,0 +1,233 @@
+# Diário de bordo: Banco Virtual (SD)
+
+Anotações do que foi feito, **por que** foi feito e **como explicar**.
+Serve para estudar, para o relatório e para a apresentação.
+
+---
+
+## 0. Ambiente (20/nov)
+
+| O quê | Versão | Para quê |
+|---|---|---|
+| JDK (Java) | 25 | Compilar e rodar o Java |
+| IntelliJ IDEA | 2026.3 | Editor |
+| Maven | (vem no IntelliJ) | Baixa as bibliotecas e compila o projeto, a partir do `pom.xml` |
+| JGroups | 5.5.8.Final | Comunicação em grupo entre réplicas |
+
+- O `pom.xml` é a "lista de compras" do projeto: diz qual Java usar e quais bibliotecas baixar.
+  O Maven guarda o que baixa em `C:\Users\Ana\.m2\repository`.
+- **A aula usou JGroups 3.6.4** (de 2015). Escolhemos o 5.5.8, que é a versão atual.
+  Por isso alguns nomes mudam em relação aos exemplos da aula (ver seção 3).
+
+## 1. Decisões de projeto
+
+### Por que gRPC (e não RMI ou WebService)? (21/nov)
+O enunciado pede "alguma tecnologia de RPC (ex.: RMI, gRPC ou WebService)". Escolhi **gRPC** porque:
+- já pratiquei gRPC na aula;
+- é RPC "de verdade": chamo `banco.transferir(...)` como se fosse um método local;
+- o contrato fica num arquivo `.proto`, independente de linguagem;
+- não tenho a limitação do `rmiregistry` (que só aceita registro feito da mesma máquina).
+  O NameServer vira um serviço gRPC pequeno, feito por mim, com `registrar` e `buscar`.
+
+| | Java RMI | gRPC | WebService (REST) |
+|---|---|---|---|
+| Linguagens | só Java | várias | várias |
+| Contrato | `interface` Java | arquivo `.proto` | rotas HTTP + JSON |
+| Formato na rede | objeto Java serializado | Protobuf (binário) sobre HTTP/2 | texto JSON sobre HTTP |
+| Servidor de nomes | rmiregistry (pronto) | não tem, fiz o meu | não tem |
+
+### Arquitetura
+Ver `docs/mapa-banco-virtual.png`.
+Cliente → (gRPC) → Gateway → (gRPC) → canal JGroups "Controle" → (gRPC) → canal JGroups "Dados".
+
+---
+
+## 2. Passo 1: duas cópias se enxergando (22/nov)
+
+**Objetivo:** ver o JGroups funcionando. Programas que entram no grupo com o mesmo nome se enxergam,
+e um deles é o **coordenador**.
+
+Arquivo: `src/main/java/org/example/Passo1.java`
+(versão mínima do `ExemploBasico.java` da aula, só com o `viewAccepted`)
+
+```java
+package org.example;
+
+import org.jgroups.JChannel;
+import org.jgroups.Receiver;
+import org.jgroups.View;
+
+public class Passo1 implements Receiver {
+
+    public static void main(String[] args) throws Exception {
+        JChannel canal = new JChannel();          // 1. cria o "rádio" (configuração padrão)
+        canal.setReceiver(new Passo1());          // 2. diz quem vai ouvir os avisos do canal
+        canal.connect("Teste");                   // 3. entra no grupo chamado "Teste"
+        System.out.println(">> Eu sou: " + canal.getAddress());
+        Thread.sleep(Long.MAX_VALUE);             // 4. fica rodando (senão o programa termina)
+    }
+
+    @Override
+    public void viewAccepted(View view) {         // 5. o JGroups chama isto quando alguém entra/sai
+        System.out.println(">> Membros agora: " + view.getMembers());
+        System.out.println(">> Coordenador:   " + view.getCoord());
+    }
+}
+```
+
+### As três bibliotecas (imports)
+`import` diz ao Java onde procurar uma peça pronta. As três vêm do jar do JGroups.
+
+| Import | O que é | Analogia |
+|---|---|---|
+| `JChannel` | O canal: conecta o programa ao grupo. `connect`, `send`, `close`. | o **rádio** |
+| `Receiver` | Interface com os métodos que o JGroups chama **em mim** quando algo acontece. | o **ouvido** |
+| `View` | A "foto" do grupo naquele momento: membros e coordenador. | a **lista de presença** |
+
+`canal.setReceiver(new Passo1())` = "rádio, quando acontecer algo, avise este ouvido".
+
+### Palavras do Java
+- `implements Receiver`: a classe promete ter os métodos da interface `Receiver`.
+- `@Override`: este método é um dos prometidos (não um inventado).
+- `throws Exception`: o método pode dar erro (de rede, por exemplo). Por enquanto o erro só aparece na tela.
+- `Thread.sleep(Long.MAX_VALUE)`: "dorme para sempre", para o programa não terminar e sair do grupo.
+
+### O que aparece quando roda sozinho
+```
+INFO: local_addr: 46c05f6b-..., name: DESKTOP-PVPDTHU-12300      ← identidade dada pelo JGroups
+GMS: address=..., cluster=Teste, physical address=192.168.0.111:61053   ← IP e porta reais
+INFO: no members discovered after 1,01s: creating cluster as coordinator  ← ninguém respondeu: eu crio o grupo
+>> Membros agora: [DESKTOP-PVPDTHU-12300]
+>> Coordenador:   DESKTOP-PVPDTHU-12300
+>> Eu sou: DESKTOP-PVPDTHU-12300
+```
+- **GMS** (Group Membership Service): protocolo que cuida de quem entra e quem sai.
+- "Membros agora" sai **antes** de "Eu sou" porque o `connect` só termina depois que já entrei no grupo,
+  e entrar já dispara o `viewAccepted`.
+
+---
+
+## 3. JGroups 3 (aula) → JGroups 5 (projeto)
+
+| Na aula (3.6.4) | No projeto (5.5.8) | Por quê |
+|---|---|---|
+| `extends ReceiverAdapter` | `implements Receiver` | No 5 a interface `Receiver` já traz os métodos vazios (métodos `default` do Java 8). A classe `ReceiverAdapter` deixou de existir. |
+| `new Message(null, texto)` | `new ObjectMessage(null, texto)` | No 5 há tipos diferentes de mensagem. (será usado no Passo 2) |
+
+**Por que `implements` é melhor que `extends`:** em Java uma classe só pode ter **um** `extends`
+(um "pai"), mas vários `implements`. Antes, o único "pai" ficava preso ao JGroups. Agora fica livre.
+
+```
+JGroups 3:  Receiver (interface) → ReceiverAdapter (classe, métodos vazios) → ExemploBasico
+JGroups 5:  Receiver (interface já com métodos vazios)                     → Passo1
+```
+
+---
+
+## 4. Configuração no IntelliJ (Run → Edit Configurations)
+
+| Campo | Valor | Para quê |
+|---|---|---|
+| Main class | `org.example.Passo1` | qual classe tem o `main` a rodar |
+| **VM options** | `-Djava.net.preferIPv4Stack=true` | configuração para o **Java**, ver abaixo |
+| Program arguments | (vazio) | valores para o **meu programa** (chegam no `String[] args`) |
+| Allow multiple instances | ☑ | deixa rodar várias cópias ao mesmo tempo (várias réplicas) |
+
+### O que é VM options?
+O Java não roda direto no Windows. O caminho é:
+
+```
+Passo1.java  --(javac compila)-->  Passo1.class (bytecode)  --(java.exe = JVM roda)-->  programa rodando
+```
+
+**JVM** (Java Virtual Machine) é o programa `java.exe` que executa o bytecode.
+**VM options** são configurações passadas **para a JVM**, antes do meu programa começar. Exemplos:
+- `-Xmx512m`: limite de memória;
+- `-Dnome=valor`: cria uma "propriedade do sistema", que qualquer código pode ler com
+  `System.getProperty("nome")`.
+
+`-Djava.net.preferIPv4Stack=true` diz à parte de rede do Java: **use IPv4** (endereços tipo
+`192.168.0.111`) em vez de IPv6. O Windows tem as duas, e o multicast do JGroups costuma falhar
+se escolher IPv6. O script da aula usava a mesma opção ("necessário forçar IPv4 para funcionar na
+rede cabeada dos laboratórios do IFMG").
+
+Linha de comando equivalente ao que o IntelliJ faz:
+```
+java  -Djava.net.preferIPv4Stack=true   -cp ...   org.example.Passo1   (argumentos)
+      └──────── VM options ──────────┘           └── a classe ──┘     └ Program arguments ┘
+```
+
+---
+
+## 5. De onde vem a configuração do JGroups?
+
+`new JChannel()` **sem nada** dentro usa o arquivo **`udp.xml` que vem dentro do jar** do JGroups
+(`C:\Users\Ana\.m2\repository\org\jgroups\jgroups\5.5.8.Final\jgroups-5.5.8.Final.jar`).
+Um `.jar` é um `.zip` de classes e arquivos. Para ver o XML no IntelliJ:
+**External Libraries → Maven: org.jgroups:jgroups:5.5.8.Final → jgroups-5.5.8.Final.jar → udp.xml**.
+
+O XML é a **pilha de protocolos**: cada linha é uma "camada" com uma tarefa. A mensagem desce a
+pilha ao ser enviada e sobe ao ser recebida.
+
+| Protocolo (5.5.8) | Tarefa | Aparece no log? |
+|---|---|---|
+| `UDP` (via udp-default.xml) | transporte: manda os pacotes pela rede (multicast) | `physical address=192.168.0.111:51404` |
+| `PING` | descoberta: "tem alguém no grupo Teste?" | `no members discovered after 1,01s` |
+| `MERGE3` | junta grupos que se separaram (rede caiu e voltou) | |
+| `FD_SOCK2`, `FD_ALL3` | *Failure Detection*: percebe quem caiu | `FD_SOCK2 ... server listening on *:51504` |
+| `VERIFY_SUSPECT2` | confere se o suspeito caiu mesmo, antes de expulsar | |
+| `pbcast.NAKACK2` | entrega confiável e em ordem (FIFO) das mensagens para o grupo | |
+| `UNICAST3` | o mesmo, para mensagens de 1 para 1 | |
+| `pbcast.STABLE` | limpa mensagens antigas que todos já receberam | |
+| `pbcast.GMS` | *Group Membership*: entradas, saídas, View, coordenador | `GMS: address=...`, `viewAccepted` |
+| `MFC`, `UFC` | controle de fluxo (ninguém afoga os outros) | |
+| `FRAG2` | quebra mensagens grandes em pedaços | |
+| `pbcast.STATE_TRANSFER` | getState / setState (Passo 3) | |
+
+O `basico.xml` da aula (`praticas/prática_JGroups/exemplo-RPC-helloworld/basico.xml`, JGroups 3) é
+uma pilha mínima: `UDP, PING, FD, VERIFY_SUSPECT, pbcast.NAKACK2, pbcast.GMS`.
+Mais tarde faremos o **nosso** XML (`banco.xml`, entregável), escolhendo e justificando cada protocolo
+(e acrescentando `SEQUENCER` para ordem total e `SYM_ENCRYPT` para criptografia).
+
+---
+
+## 6. Pendente
+- [x] Rodar 2 cópias: a 2ª entrou e viu `[49450, 58412]`, coordenador = 49450 (a 1ª)
+- [x] Ver na 1ª aba a View nova com 2 membros
+- [x] Parar a 1ª: a 2ª recebeu View nova só com ela (`[...51153]`) e **virou coordenadora** sozinha
+
+**Passo 1 concluído (22/nov).** Conclusão para explicar: o coordenador é sempre o **primeiro da View**.
+Quando ele cai, o JGroups (FD_SOCK2 detecta, GMS instala View nova) promove o próximo, sem eu programar nada.
+No projeto, é nesse `viewAccepted` que o novo coordenador vai chamar `registrar` no NameServer.
+
+**Fonte do `-Djava.net.preferIPv4Stack=true`:** os scripts da aula, por exemplo
+`praticas/prática_JGroups/helloworld-receiveMensagem/compila-e-executa.sh`:
+```bash
+## 2) Necessário forçar IPv4 para funcionar na rede cabeada dos laboratórios do IFMG
+IPV4="-Djava.net.preferIPv4Stack=true"
+...
+java $IPV4 ExemploBasico
+```
+(aparece em todos os 12 scripts `.sh` da prática de JGroups).
+
+---
+
+## 7. Próximo: Passo 2, mensagens entre as cópias (começa 23/nov)
+- Criar `ServidorDados.java` (versão JGroups 5 do `ExemploBasico` da aula): `receive(Message)` + `new ObjectMessage(null, texto)` + `canal.send(...)`.
+- Configurar VM options e Allow multiple instances **também** para o Passo2 (a configuração é por classe).
+- Experimento: digitar numa aba e ver nas duas. Palpite a conferir: a mensagem aparece também na aba de quem enviou? O script também passa
+`-Djgroups.bind_addr=<IP>`, para escolher a placa de rede quando o PC tem várias. Vamos precisar
+disso no teste em 2 computadores.
+- [ ] Parar a 1ª e ver a 2ª virar coordenadora
+
+---
+
+## 8. Plano de arquivos + Git (26/nov)
+- Decidi parar de criar arquivos de exercício (`Passo1`, `Passo2`...): de agora em diante,
+  cada passo constrói uma classe que **fica** no trabalho final.
+- A lista de arquivos, o que vai em cada um e a ordem de criação estão em `PLANO.md` (na raiz),
+  para o grupo acompanhar.
+- `.gitignore`: ignora `target/` (o Maven recria), `.idea/` (configuração pessoal da IDE)
+  e os arquivos de estado (`estado/`, `*.bin`) e logs que o programa vai gerar ao rodar.
+- `Passo1.java` e o `Main.java` (modelo do IntelliJ) foram movidos para `praticas/meus-passos/`
+  (fora do git e fora da compilação). Em `src/` fica só o código do trabalho.

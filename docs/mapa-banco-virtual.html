@@ -1,0 +1,431 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa do Banco Virtual</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: uma coluna de leitura, figura grande no topo, seções curtas pensadas para imprimir em A4 */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6373; --line: #d6dbe4;
+  --ctrl: #2f5fb3; --ctrl-soft: #e7eefb;
+  --dados: #3b7a36; --dados-soft: #e7f2e4;
+  --cripto: #a85d08; --cripto-soft: #fcefdb;
+  --ns: #6b7280;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --surface: #1a1f28; --fg: #e4e8ef; --muted: #9aa3b2; --line: #2e3542;
+  --ctrl: #84a9ee; --ctrl-soft: #1b2944; --dados: #8dc985; --dados-soft: #1c2e1b;
+  --cripto: #f2a94e; --cripto-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #1a1f28; --fg: #e4e8ef; --muted: #9aa3b2; --line: #2e3542;
+  --ctrl: #84a9ee; --ctrl-soft: #1b2944; --dados: #8dc985; --dados-soft: #1c2e1b;
+  --cripto: #f2a94e; --cripto-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: 2.1rem; }
+h2 { font-size: 1.4rem; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.lead { color: var(--muted); font-size: 1.05rem; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--fg); }
+figcaption { margin-top: 10px; color: var(--muted); font-size: 0.9rem; }
+
+/* svg */
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
+.ch-c { fill: var(--ctrl-soft); stroke: var(--ctrl); stroke-width: 2; }
+.ch-d { fill: var(--dados-soft); stroke: var(--dados); stroke-width: 2; }
+.nd-c { fill: var(--surface); stroke: var(--ctrl); stroke-width: 1.5; }
+.nd-d { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5; }
+.coord { stroke-width: 3; }
+.t { fill: var(--fg); font-family: var(--f-body); font-size: 13px; }
+.tb { fill: var(--fg); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
+.tm { fill: var(--muted); font-family: var(--f-body); font-size: 11.5px; }
+.tc { fill: var(--ctrl); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
+.td { fill: var(--dados); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
+.tcode { fill: var(--fg); font-family: var(--f-mono); font-size: 11.5px; }
+.rpc{ stroke: var(--fg); stroke-width: 2; fill: none; }
+.jg-c { stroke: var(--ctrl); stroke-width: 2; stroke-dasharray: 6 4; fill: none; }
+.jg-d { stroke: var(--dados); stroke-width: 2; stroke-dasharray: 6 4; fill: none; }
+.nsl { stroke: var(--ns); stroke-width: 1.5; stroke-dasharray: 2 4; fill: none; }
+.pill { fill: var(--cripto-soft); stroke: var(--cripto); stroke-width: 1.5; }
+.tk { fill: var(--cripto); font-family: var(--f-body); font-size: 11.5px; font-weight: 600; }
+.disk { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5; }
+.mk-fg { fill: var(--fg); }
+.mk-ns { fill: var(--ns); }
+.foot { fill: var(--ctrl-soft); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 0.88rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 34px; height: 0; border-top: 2px solid var(--fg); display: inline-block; }
+.sw.jg { border-top: 2px dashed var(--ctrl); }
+.sw.ns { border-top: 2px dotted var(--ns); }
+.sw.kr { width: 22px; height: 12px; border: 1.5px solid var(--cripto); background: var(--cripto-soft); border-radius: 6px; }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 0.93rem; background: var(--surface); }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--f-display); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.03em; color: var(--muted); }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.tag-c { color: var(--ctrl); } .tag-d { color: var(--dados); }
+
+ol.steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; max-width: 74ch; }
+ol.steps li::marker { font-family: var(--f-display); font-weight: 700; color: var(--muted); }
+.where { font-size: 0.78rem; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; white-space: nowrap; }
+.where.c { color: var(--ctrl); border-color: var(--ctrl); }
+.where.d { color: var(--dados); border-color: var(--dados); }
+.where.k { color: var(--cripto); border-color: var(--cripto); }
+
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card p { font-size: 0.93rem; }
+.card.k { border-color: var(--cripto); }
+.card .lvl { font-size: 0.78rem; color: var(--cripto); font-weight: 600; }
+
+/* telas de exemplo */
+.screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.win { background: var(--surface); border: 1.5px solid var(--fg); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.win .bar { font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-bottom: 1.5px solid var(--fg); display: flex; justify-content: space-between; }
+.win .body { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.fld { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--muted); }
+.fld div { border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; color: var(--fg); font-family: var(--f-mono); font-size: 0.85rem; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { border: 1.5px solid var(--fg); border-radius: 6px; padding: 4px 10px; font-size: 0.82rem; font-weight: 600; }
+.btn.p { background: var(--fg); color: var(--surface); }
+.big { font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.win .ft { background: var(--ctrl-soft); color: var(--ctrl); font-family: var(--f-mono); font-size: 0.78rem; padding: 6px 10px; border-top: 1.5px solid var(--fg); font-variant-numeric: tabular-nums; }
+pre.cli { margin: 0; background: var(--surface); border: 1.5px solid var(--fg); border-radius: 8px; padding: 12px 14px; font-family: var(--f-mono); font-size: 0.82rem; line-height: 1.5; overflow-x: auto; }
+
+.weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.weeks .card h3 span { display: block; font-family: var(--f-body); font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+.weeks ol { margin: 0; padding-left: 1.2em; font-size: 0.92rem; display: flex; flex-direction: column; gap: 4px; }
+
+dl.gloss { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; font-size: 0.93rem; }
+dl.gloss dt { font-weight: 600; font-family: var(--f-display); }
+dl.gloss dd { margin: 0; color: var(--fg); }
+@media (max-width: 560px) { dl.gloss { grid-template-columns: 1fr; gap: 2px; } dl.gloss dd { margin-bottom: 8px; } }
+
+.files { font-family: var(--f-mono); font-size: 0.84rem; line-height: 1.55; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+.files .cm { color: var(--muted); }
+
+.notes { display: none; }
+
+@media print {
+  :root, :root[data-theme="dark"] { --bg:#fff; --surface:#fff; --fg:#111; --muted:#444; --line:#bbb;
+    --ctrl:#1f4fa3; --ctrl-soft:#eef3fc; --dados:#2f6a2a; --dados-soft:#eef6ec; --cripto:#8a4b00; --cripto-soft:#fff4e3; --ns:#555; color-scheme: light; }
+  body { font-size: 11pt; }
+  .wrap { padding: 0; gap: 22px; max-width: none; }
+  figure, .card, table, .win, pre { break-inside: avoid; }
+  figure svg { min-width: 0; }
+  h2 { break-after: avoid; }
+  .notes { display: block; }
+  .notes div { border-bottom: 1px solid #999; height: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:10px">
+  <div class="eyebrow">Sistemas Distribuídos I · IFMG Formiga · entrega 11/dez</div>
+  <h1>Mapa do Banco Virtual</h1>
+  <p class="lead">Como o trabalho vai ficar no final: as peças, quem conversa com quem, por onde passa uma transferência, onde entra a criptografia e em que ordem vamos construir. Feito para imprimir e rabiscar.</p>
+</header>
+
+<section>
+  <h2>1. O desenho geral</h2>
+  <figure>
+    <svg viewBox="0 0 900 800" role="img" aria-label="Clientes falam com o Gateway por gRPC; o Gateway chama o coordenador do canal Controle por gRPC; o Controle chama o coordenador do canal Dados por gRPC; dentro de cada canal as réplicas conversam por JGroups; cada réplica de Dados salva em disco; um NameServer guarda os endereços Banco, Controle e Dados.">
+      <defs>
+        <marker id="a-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-fg"/></marker>
+        <marker id="a-ns" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-ns"/></marker>
+      </defs>
+
+      <!-- Clientes -->
+      <rect class="box" x="100" y="20" width="180" height="90" rx="8"/>
+      <text class="tb" x="190" y="45" text-anchor="middle">Cliente 1</text>
+      <text class="tm" x="190" y="64" text-anchor="middle">tela (CLI ou GUI)</text>
+      <rect class="foot" x="101" y="80" width="178" height="29"/>
+      <text class="tcode" x="190" y="99" text-anchor="middle">Montante: $3.000,00</text>
+
+      <rect class="box" x="380" y="20" width="180" height="90" rx="8"/>
+      <text class="tb" x="470" y="45" text-anchor="middle">Cliente 2</text>
+      <text class="tm" x="470" y="64" text-anchor="middle">tela (CLI ou GUI)</text>
+      <rect class="foot" x="381" y="80" width="178" height="29"/>
+      <text class="tcode" x="470" y="99" text-anchor="middle">Montante: $3.000,00</text>
+
+      <!-- gRPC clientes -> gateway -->
+      <line class="rpc" x1="200" y1="110" x2="292" y2="168" marker-end="url(#a-fg)"/>
+      <line class="rpc" x1="460" y1="110" x2="368" y2="168" marker-end="url(#a-fg)"/>
+      <rect class="pill" x="268" y="116" width="124" height="22" rx="11"/>
+      <text class="tk" x="330" y="131" text-anchor="middle">cripto: TLS (extra)</text>
+      <text class="t" x="330" y="157" text-anchor="middle" font-weight="600">gRPC</text>
+
+      <!-- Gateway -->
+      <rect class="box" x="230" y="170" width="200" height="60" rx="8"/>
+      <text class="tb" x="330" y="196" text-anchor="middle">Gateway</text>
+      <text class="tm" x="330" y="215" text-anchor="middle">só repassa pedidos</text>
+
+      <!-- Gateway -> Controle0 -->
+      <text class="tcode" x="252" y="282">gRPC: requisitaTransferencia()</text>
+
+      <!-- Canal Controle -->
+      <rect class="ch-c" x="40" y="300" width="580" height="150" rx="22"/>
+      <rect class="pill" x="452" y="288" width="150" height="24" rx="12"/>
+      <text class="tk" x="527" y="304" text-anchor="middle">cripto: SYM_ENCRYPT</text>
+      <text class="tc" x="190" y="328">Canal JGroups “Controle”</text>
+      <text class="tm" x="598" y="330" text-anchor="end">guarda: quem está logado</text>
+
+      <rect class="nd-c coord" x="60" y="345" width="140" height="60" rx="8"/>
+      <text class="tb" x="130" y="370" text-anchor="middle">Controle0</text>
+      <text class="tm" x="130" y="389" text-anchor="middle">coordenador · lock</text>
+      <rect class="nd-c" x="260" y="345" width="140" height="60" rx="8"/>
+      <text class="tb" x="330" y="370" text-anchor="middle">Controle1</text>
+      <text class="tm" x="330" y="389" text-anchor="middle">réplica</text>
+      <rect class="nd-c" x="460" y="345" width="140" height="60" rx="8"/>
+      <text class="tb" x="530" y="370" text-anchor="middle">Controle2</text>
+      <text class="tm" x="530" y="389" text-anchor="middle">réplica</text>
+      <line class="jg-c" x1="200" y1="375" x2="260" y2="375"/>
+      <line class="jg-c" x1="400" y1="375" x2="460" y2="375"/>
+      <text class="tm" x="330" y="432" text-anchor="middle">réplicas conversam por JGroups (multicast, ordem total)</text>
+
+      <!-- Controle0 -> Dados0 -->
+      <text class="tcode" x="108" y="490">gRPC: debita, credita, extrato</text>
+
+      <!-- Canal Dados -->
+      <rect class="ch-d" x="40" y="520" width="580" height="150" rx="22"/>
+      <rect class="pill" x="452" y="508" width="150" height="24" rx="12"/>
+      <text class="tk" x="527" y="524" text-anchor="middle">cripto: SYM_ENCRYPT</text>
+      <text class="td" x="190" y="548">Canal JGroups “Dados”</text>
+      <text class="tm" x="598" y="550" text-anchor="end">guarda: contas, saldos, extratos</text>
+
+      <rect class="nd-d coord" x="60" y="565" width="140" height="60" rx="8"/>
+      <text class="tb" x="130" y="590" text-anchor="middle">Dados0</text>
+      <text class="tm" x="130" y="609" text-anchor="middle">coordenador</text>
+      <rect class="nd-d" x="260" y="565" width="140" height="60" rx="8"/>
+      <text class="tb" x="330" y="590" text-anchor="middle">Dados1</text>
+      <text class="tm" x="330" y="609" text-anchor="middle">réplica</text>
+      <rect class="nd-d" x="460" y="565" width="140" height="60" rx="8"/>
+      <text class="tb" x="530" y="590" text-anchor="middle">Dados2</text>
+      <text class="tm" x="530" y="609" text-anchor="middle">réplica</text>
+      <line class="jg-d" x1="200" y1="595" x2="260" y2="595"/>
+      <line class="jg-d" x1="400" y1="595" x2="460" y2="595"/>
+      <text class="tm" x="330" y="652" text-anchor="middle">réplicas conversam por JGroups (getState / setState)</text>
+
+      <!-- discos -->
+      <g>
+        <line class="jg-d" x1="130" y1="625" x2="130" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
+        <line class="jg-d" x1="530" y1="625" x2="530" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
+        <line class="jg-d" x1="330" y1="625" x2="330" y2="638" style="stroke-dasharray:none;stroke-width:1.5"/>
+        <line class="jg-d" x1="330" y1="660" x2="330" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
+        <path class="disk" d="M90,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
+        <ellipse class="disk" cx="130" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="130" y="732" text-anchor="middle">dados0.dat</text>
+        <path class="disk" d="M290,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
+        <ellipse class="disk" cx="330" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="330" y="732" text-anchor="middle">dados1.dat</text>
+        <path class="disk" d="M490,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
+        <ellipse class="disk" cx="530" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="530" y="732" text-anchor="middle">dados2.dat</text>
+        <text class="tm" x="330" y="780" text-anchor="middle">cada réplica salva o estado em disco, para o banco “acordar” igual depois de desligado</text>
+      </g>
+
+      <!-- NameServer -->
+      <rect class="box" x="680" y="150" width="200" height="130" rx="8" style="stroke:var(--ns)"/>
+      <text class="tb" x="780" y="175" text-anchor="middle">NameServer</text>
+      <text class="tm" x="780" y="193" text-anchor="middle">(serviço gRPC · “lista telefônica”)</text>
+      <text class="tcode" x="700" y="220">"Banco"    → Gateway</text>
+      <text class="tcode" x="700" y="242">"Controle" → Controle0</text>
+      <text class="tcode" x="700" y="264">"Dados"    → Dados0</text>
+
+      <line class="nsl" x1="560" y1="60" x2="760" y2="146" marker-end="url(#a-ns)"/>
+      <text class="tm" x="640" y="78">buscar("Banco")</text>
+      <line class="nsl" x1="430" y1="200" x2="676" y2="200" marker-end="url(#a-ns)"/>
+      <text class="tm" x="553" y="193" text-anchor="middle">registrar("Banco")</text>
+      <line class="nsl" x1="620" y1="360" x2="730" y2="284" marker-end="url(#a-ns)"/>
+      <text class="tm" x="628" y="410">registrar("Controle")</text>
+      <line class="nsl" x1="620" y1="545" x2="840" y2="284" marker-end="url(#a-ns)"/>
+      <text class="tm" x="760" y="440">registrar("Dados")</text>
+
+      <!-- senha com hash -->
+      <rect class="pill" x="650" y="600" width="230" height="26" rx="13"/>
+      <text class="tk" x="765" y="617" text-anchor="middle">cripto: senha guardada com hash + sal</text>
+      <line class="nsl" x1="650" y1="613" x2="622" y2="600" style="stroke:var(--cripto)"/>
+      <!-- setas gRPC por cima dos canais -->
+      <line class="rpc" x1="320" y1="230" x2="138" y2="341" marker-end="url(#a-fg)"/>
+      <line class="rpc" x1="95" y1="405" x2="95" y2="561" marker-end="url(#a-fg)"/>
+    </svg>
+    <figcaption>As setas cheias são chamadas gRPC, de uma camada para outra. As tracejadas são JGroups, entre cópias da mesma camada. As pontilhadas cinzas mostram quem se registra no NameServer e quem procura nele. A borda grossa marca o coordenador de cada canal: é sempre o primeiro da View, e só ele recebe chamadas gRPC da camada de cima.</figcaption>
+  </figure>
+  <div class="legend">
+    <span><i class="sw"></i>gRPC (entre camadas)</span>
+    <span><i class="sw jg"></i>JGroups (dentro do canal)</span>
+    <span><i class="sw ns"></i>registro / procura no NameServer</span>
+    <span><i class="sw kr"></i>onde entra criptografia</span>
+  </div>
+</section>
+
+<section>
+  <h2>2. Quem faz o quê</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Peça</th><th>Função</th><th>O que guarda (estado)</th><th>Fala com</th></tr></thead>
+    <tbody>
+      <tr><td>Cliente</td><td>A tela. Pede login, mostra saldo, extrato, faz transferência. Mostra o montante no rodapé.</td><td>Nada (só o ID de quem logou)</td><td>Gateway, por gRPC</td></tr>
+      <tr><td>Gateway</td><td>Intermediário. Recebe o pedido do cliente e repassa: <code>requisitaTransferencia()</code>, nunca <code>transfere()</code>.</td><td>Nada</td><td>Clientes e Controle0, por gRPC</td></tr>
+      <tr><td class="tag-c">Controle</td><td>As regras do banco: confere login, trava as duas contas (lock), decide se pode transferir.</td><td>Quem está logado agora</td><td>Gateway e Dados0 por gRPC; as outras réplicas de Controle por JGroups</td></tr>
+      <tr><td class="tag-d">Dados</td><td>O “cofre”: cria contas sem duplicar nome, aplica débito e crédito, monta o extrato, salva em disco.</td><td>Contas, senhas (hash), saldos, extratos, contador de ID</td><td>Controle0 por gRPC; as outras réplicas de Dados por JGroups</td></tr>
+      <tr><td>NameServer</td><td>Lista telefônica: um serviço gRPC pequeno, feito por nós, com <code>registrar</code> e <code>buscar</code>. Traduz um nome (“Banco”) em endereço:porta.</td><td>Os 3 nomes registrados</td><td>Todo mundo, só para registrar ou procurar</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>O PDF exige isto: cada canal guarda <strong>só o que é da sua camada</strong>. O Controle não guarda saldos, e o Dados não sabe quem está logado.</p>
+</section>
+
+<section>
+  <h2>3. Uma transferência, do clique até o disco</h2>
+  <p>Exemplo: a Ana (conta 1) manda $200 para o Bruno (conta 2).</p>
+  <ol class="steps">
+    <li>Na tela, a Ana busca “Bruno” e o banco devolve o ID dele (conta 2). Isso é a “chave PIX” do PDF.</li>
+    <li>A tela chama <code>banco.transferir(1, 200, 2)</code> no Gateway, por gRPC. O Gateway foi achado no NameServer pelo nome “Banco”.</li>
+    <li>O Gateway procura “Controle” no NameServer e chama <code>requisitaTransferencia(1, 200, 2)</code> no Controle0.</li>
+    <li><span class="where c">Controle</span>O Controle0 confere se a conta 1 está mesmo logada.</li>
+    <li><span class="where c">Controle</span>O Controle0 trava as duas contas, <strong>sempre a de menor ID primeiro</strong> (1, depois 2). Assim duas transferências cruzadas (1→2 e 2→1) nunca ficam esperando uma pela outra (deadlock).</li>
+    <li><span class="where d">Dados</span>O Controle0 chama o Dados0 por gRPC. O Dados0 confere se a conta 1 tem saldo ≥ 200 e manda a operação para <strong>todas</strong> as réplicas de Dados pelo JGroups (RpcDispatcher). O protocolo SEQUENCER garante que todas aplicam na mesma ordem.</li>
+    <li><span class="where d">Dados</span>Cada réplica faz −200 na conta 1, +200 na conta 2, anota no extrato das duas e salva no disco.</li>
+    <li><span class="where c">Controle</span>O Controle0 destrava as contas.</li>
+    <li>A resposta volta pelo mesmo caminho: Dados0 → Controle0 → Gateway → tela, que mostra “Transferência feita”. O rodapé continua em $3.000,00, porque o dinheiro só mudou de lugar.</li>
+  </ol>
+  <p>Já <strong>consultar saldo</strong> é mais curto: leitura não muda nada, então basta a resposta de uma réplica qualquer, a primeira que responder.</p>
+</section>
+
+<section>
+  <h2>4. Quando algo cai (tolerância a falhas)</h2>
+  <div class="grid2">
+    <div class="card"><h3>Uma réplica comum cai</h3><p>O JGroups percebe e manda uma View nova sem ela. As outras continuam atendendo. Ninguém nota.</p></div>
+    <div class="card"><h3>O coordenador cai</h3><p>O próximo da View vira coordenador. No <code>viewAccepted</code> ele vê que agora é o primeiro e chama <code>registrar</code> no NameServer (sobrescreve o endereço antigo). A camada de cima passa a chamar ele.</p></div>
+    <div class="card"><h3>Uma réplica volta</h3><p>Ao entrar no canal, ela pede o estado ao coordenador (<code>getState</code> / <code>setState</code>) e recebe o que perdeu enquanto estava fora.</p></div>
+    <div class="card"><h3>Tudo desliga e religa</h3><p>Cada réplica lê o seu arquivo do disco. Espera-se um número mínimo de réplicas online, compara-se quem tem a versão mais nova, e só então o login é liberado.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>5. Onde entra a criptografia</h2>
+  <p>São três lugares, do mais fácil ao mais trabalhoso. Os dois primeiros já dão um bom extra para o relatório e conversam com a sua matéria de criptografia.</p>
+  <div class="grid2">
+    <div class="card k"><span class="lvl">Fácil · só Java</span><h3>Senha com hash + sal</h3><p>O Dados nunca guarda a senha em texto. Guarda <code>SHA-256(sal + senha)</code>, e no login compara os hashes. Se alguém ler o arquivo do disco, não vê as senhas.</p></div>
+    <div class="card k"><span class="lvl">Médio · só no XML</span><h3>SYM_ENCRYPT no JGroups</h3><p>Um protocolo a mais na pilha do XML. As mensagens entre réplicas viajam cifradas (AES). Todas as réplicas usam a mesma chave, guardada num <em>keystore</em>. Existe também o ASYM_ENCRYPT, em que o coordenador distribui a chave.</p></div>
+    <div class="card k"><span class="lvl">Extra · mais configuração</span><h3>gRPC com TLS</h3><p>Cifra a conversa cliente ↔ gateway. Usa certificados. Só vale a pena se sobrar tempo no fim.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>6. A interface</h2>
+  <p>A sugestão é fazer primeiro a versão em texto (CLI), que é mais rápida e serve para testar tudo. Se der tempo, fazer uma janela simples em Java Swing com as mesmas funções. A parte distribuída não muda: a tela só chama o Gateway.</p>
+  <div class="screens">
+    <div class="win">
+      <div class="bar"><span>Banco Virtual · Entrar</span><span>— ▢ ✕</span></div>
+      <div class="body">
+        <div class="fld">ID da conta<div>1</div></div>
+        <div class="fld">Senha<div>••••••</div></div>
+        <div class="btns"><span class="btn p">Entrar</span><span class="btn">Abrir conta</span></div>
+      </div>
+      <div class="ft">Montante do banco: $3.000,00 · 3 contas</div>
+    </div>
+    <div class="win">
+      <div class="bar"><span>Olá, Ana (conta 1)</span><span>— ▢ ✕</span></div>
+      <div class="body">
+        <div class="fld">Saldo</div>
+        <div class="big">$ 800,00</div>
+        <div class="btns"><span class="btn">Transferir</span><span class="btn">Extrato</span><span class="btn">Buscar por nome</span><span class="btn">Sair</span></div>
+      </div>
+      <div class="ft">Montante do banco: $3.000,00 · 3 contas</div>
+    </div>
+  </div>
+  <pre class="cli">=== Banco Virtual ===   logada: Ana (conta 1)
+1) Ver saldo
+2) Transferir
+3) Extrato
+4) Buscar cliente por nome
+0) Sair
+> 2
+Para quem (nome)? Bruno   → conta 2
+Valor? 200
+Transferência feita. Saldo: $ 800,00
+-----------------------------------------------
+[debug] Montante do banco: $3.000,00 (3 contas × $1.000,00)</pre>
+</section>
+
+<section>
+  <h2>7. Os arquivos Java que vão existir</h2>
+  <p>Não precisa decorar agora. Serve para ver que cada peça do desenho vira uma classe principal.</p>
+<pre class="files">src/main/proto/                <span class="cm">// os “contratos” gRPC (o Maven gera o Java)</span>
+  banco.proto               <span class="cm">// serviço que o cliente enxerga</span>
+  controle.proto            <span class="cm">// serviço do Controle</span>
+  dados.proto               <span class="cm">// serviço do Dados</span>
+  nomes.proto               <span class="cm">// registrar / buscar do NameServer</span>
+src/main/java/banco/
+  comum/
+    Conta.java            <span class="cm">// id, nome, hash da senha, saldo</span>
+    Transacao.java        <span class="cm">// uma linha do extrato</span>
+  cliente/ClienteCLI.java   <span class="cm">// a tela (depois, talvez ClienteGUI.java)</span>
+  gateway/Gateway.java      <span class="cm">// registrar("Banco")</span>
+  nomes/NameServer.java     <span class="cm">// a “lista telefônica”</span>
+  controle/ServidorControle.java <span class="cm">// canal "Controle" + lock</span>
+  dados/ServidorDados.java  <span class="cm">// canal "Dados" + disco</span>
+src/main/resources/
+  banco.xml                 <span class="cm">// pilha de protocolos do JGroups (entregável!)</span>
+LEIAME.txt  ·  executar.sh  ·  relatorio.pdf</pre>
+</section>
+
+<section>
+  <h2>8. Ordem de construção</h2>
+  <p>Cada passo funciona sozinho antes de ir para o próximo. A meta é terminar em 08/dez, com folga para a entrega em 11/dez.</p>
+  <div class="weeks">
+    <div class="card"><h3>Semana 1 <span>20 a 26/nov · aprender JGroups</span></h3>
+      <ol><li>Duas instâncias no mesmo canal, imprimindo a View</li><li>Derrubar o coordenador e ver quem assume</li><li>getState / setState com uma lista simples</li><li>RpcDispatcher: chamar um método em todas</li><li>Canal Dados: contas em memória, replicadas</li></ol></div>
+    <div class="card"><h3>Semana 2 <span>27/nov a 03/dez · ligar as camadas</span></h3>
+      <ol start="6"><li>gRPC: Cliente → Gateway → Controle → Dados</li><li>Abrir conta, login, saldo, busca por nome, extrato</li><li>Transferência com lock e ID único</li><li>Montante no rodapé + registrar de novo quando o coordenador muda</li></ol></div>
+    <div class="card"><h3>Semana 3 <span>04 a 08/dez · robustez e entrega</span></h3>
+      <ol start="10"><li>Salvar em disco e religar tudo</li><li>Ajustar e justificar o XML; testar em 2 computadores</li><li>Senha com hash; SYM_ENCRYPT</li><li>LEIAME, script, relatório (+ GUI se sobrar)</li></ol></div>
+  </div>
+</section>
+
+<section>
+  <h2>9. Glossário para consulta</h2>
+  <dl class="gloss">
+    <dt>Réplica</dt><dd>Uma cópia do mesmo servidor rodando em outro processo ou computador.</dd>
+    <dt>Cluster / canal</dt><dd>O grupo de réplicas. No JGroups, quem entra com o mesmo nome (ex.: “Dados”) está no mesmo grupo.</dd>
+    <dt>JChannel</dt><dd>O objeto Java que conecta o programa ao cluster: <code>connect</code>, <code>send</code>, <code>close</code>.</dd>
+    <dt>View</dt><dd>A lista de quem está no grupo agora. Chega no método <code>viewAccepted</code> sempre que alguém entra ou sai.</dd>
+    <dt>Coordenador</dt><dd>O primeiro da View. Se cair, o segundo assume sozinho.</dd>
+    <dt>Estado</dt><dd>Os dados que a réplica tem na memória (contas, extratos…). Uma réplica nova copia o estado do coordenador.</dd>
+    <dt>RpcDispatcher</dt><dd>Ferramenta do JGroups para chamar um método Java em todas as réplicas do canal e juntar as respostas.</dd>
+    <dt>gRPC</dt><dd>Jeito de chamar um método de um programa que está em outro computador, como se fosse local. O “contrato” fica num arquivo <code>.proto</code>, e o Maven gera o código Java a partir dele.</dd>
+    <dt>NameServer</dt><dd>O “catálogo”: guarda nome → endereço:porta. Aqui é um serviço gRPC nosso.</dd>
+    <dt>Lock</dt><dd>Trava. Enquanto uma transferência mexe nas contas 1 e 2, nenhuma outra mexe nelas.</dd>
+    <dt>Deadlock</dt><dd>Dois esperando um pelo outro para sempre. Evitado travando sempre na mesma ordem (menor ID primeiro).</dd>
+    <dt>SEQUENCER</dt><dd>Protocolo do JGroups que faz todas as réplicas receberem as mensagens na mesma ordem (ordem total).</dd>
+    <dt>Quorum / maioria</dt><dd>Esperar resposta de mais da metade das réplicas antes de considerar a operação feita.</dd>
+    <dt>Serialização</dt><dd>Transformar um objeto Java em bytes, para mandar pela rede ou salvar em arquivo.</dd>
+  </dl>
+</section>
+
+<section class="notes" aria-hidden="true">
+  <h2>Anotações</h2>
+  <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div>
+</section>
+
+</div>
+</html>
