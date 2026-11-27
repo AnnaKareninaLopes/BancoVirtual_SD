@@ -231,3 +231,25 @@ disso no teste em 2 computadores.
   e os arquivos de estado (`estado/`, `*.bin`) e logs que o programa vai gerar ao rodar.
 - `Passo1.java` e o `Main.java` (modelo do IntelliJ) foram movidos para `praticas/meus-passos/`
   (fora do git e fora da compilação). Em `src/` fica só o código do trabalho.
+
+---
+
+## 9. ServidorDados guardando contas (26/nov)
+- Novas classes em `comum/`: `Conta` (UID, nome, senha, saldo **em centavos**, extrato) e
+  `Transacao` (um `record`: data, tipo, valor, outra conta). As duas são `Serializable`, então
+  podem viajar pelo JGroups e ser salvas em disco.
+- Centavos em `long` em vez de `double`: o `double` erra contas com dinheiro, e o montante precisa fechar exato.
+- `ServidorDados` (pacote `dados/`) agora tem `Map<String, Conta> contas` (UID → Conta) e comandos de
+  teste pelo teclado: `criar`, `listar`, `extrato`, `transferir`, `montante`.
+  UID com `UUID.randomUUID()`. Busca por nome também impede nome duplicado.
+- **Experimento:** criei contas na 1ª cópia e, na 2ª, o `listar` veio **vazio**.
+  Por quê: cada cópia é um **processo separado, com a sua própria memória**. Estar no mesmo canal
+  não compartilha memória; em sistema distribuído só existe o que é enviado **por mensagem**.
+  Faltam: (1) cada escrita ser enviada a todas as réplicas (`RpcDispatcher`) e
+  (2) quem entra depois receber o que já existe (`getState/setState`).
+- Por que `senhaConfere(tentativa)` e não `getSenha()`: a senha **nunca sai** de dentro da `Conta`
+  (encapsulamento). Quem quer conferir entrega a tentativa e recebe só sim/não. Quando a senha virar
+  hash, só a `Conta` muda; o resto do sistema continua chamando `senhaConfere`.
+- Teste do Passo 2 (mensagens): a mensagem enviada aparece **também em quem enviou**. O JGroups entrega
+  o multicast a todos, inclusive ao remetente (dá para desligar com `canal.setDiscardOwnMessages(true)`).
+  Isso vai ser útil no `RpcDispatcher`: a réplica que pede a escrita também a executa, na mesma ordem das outras.
