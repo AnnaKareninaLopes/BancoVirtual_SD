@@ -253,3 +253,11 @@ disso no teste em 2 computadores.
 - Teste do Passo 2 (mensagens): a mensagem enviada aparece **também em quem enviou**. O JGroups entrega
   o multicast a todos, inclusive ao remetente (dá para desligar com `canal.setDiscardOwnMessages(true)`).
   Isso vai ser útil no `RpcDispatcher`: a réplica que pede a escrita também a executa, na mesma ordem das outras.
+
+---
+
+## 10. Próxima sessão (27/nov)
+1. Explicação **linha a linha** de todo o código atual: `Conta`, `Transacao`, `ServidorDados`.
+2. Passo 2 do plano: `RpcDispatcher` (criar/transferir em todas as réplicas, na mesma ordem)
+   e `getState/setState` (quem entra depois recebe as contas).
+   Objetivo: criar a Ana numa cópia e ela aparecer no `listar` da outra.
