@@ -286,3 +286,37 @@ disso no teste em 2 computadores.
   (o Maven guarda a falha num arquivo `.lastUpdated` e não tenta de novo), recarregar o Maven
   e rodar **Lifecycle → package** → `BUILD SUCCESS`.
   Depois de baixado, fica guardado no `.m2`; só precisa repetir se entrar dependência nova.
+
+---
+
+## 12. Réplicas iguais: RpcDispatcher + SEQUENCER + getState (06/dez)
+- **Dois "RPCs", dois caminhos:** gRPC entre programas diferentes (cliente → gateway → camadas);
+  `RpcDispatcher` (JGroups) entre as cópias do **mesmo** programa, dentro de um canal.
+  O enunciado pede os dois.
+- **Pedir × aplicar.** O comando do teclado (`criar`, `transferir`) só **pede**: sorteia o UID,
+  marca a hora uma vez e manda ao canal "todos executem `aplicarCriarConta(...)`".
+  Os métodos `aplicar*` rodam em **todas** as réplicas (inclusive a que pediu), que respondem sim/não.
+  Quem pediu espera todas responderem (`RequestOptions.SYNC()`) antes de mostrar o resultado:
+  a escrita só vale depois da confirmação.
+- **Conferências dentro do `aplicar*`** (nome repetido? tem saldo?): todas as réplicas decidem igual.
+  Se a conferência fosse antes de enviar, dois pedidos simultâneos de "criar Ana" passariam os dois.
+- **Ordem total (SEQUENCER).** Sem ele, duas transferências simultâneas podem chegar em ordens diferentes
+  e as réplicas discordarem de quem tem o dinheiro. Com ele, toda mensagem passa pelo coordenador,
+  que a numera. Slides (Coordenação): multicast confiável + ordem total = **multicast atômico**.
+- **Nosso XML:** `src/main/resources/jgroups-banco.xml` = `udp.xml` do JGroups 5.5.8 + `SEQUENCER`
+  (mesmo lugar do `sequencer.xml` do JGroups) + `bind_addr` configurável (`-Djgroups.bind_addr=IP`).
+  Os exemplos do professor também usam XML próprio (`sequencer.xml`, `state-transfer.xml`...).
+  Revisar e justificar cada protocolo: dia 10.
+- **Hora × versão.** Slides (Replicação): o estado de uma réplica é *função determinística* do estado
+  inicial e da sequência de operações. Por isso:
+  - a **hora** do extrato é marcada uma vez, por quem pede, e vai no pedido (a `Conta` recebe `quando`
+    em vez de chamar `LocalDateTime.now()`); relógios de máquinas diferentes derivam (slides: ~8,6 s/dia);
+  - a **versão** (`versao++` a cada escrita aplicada) é igual em todas as réplicas, como um relógio
+    lógico. Ela vai servir no religamento (dia 9) para saber qual réplica está mais atualizada.
+- **getState/setState** (igual ao `exemplo-StateTransfer` do professor): depois do `connect`,
+  `sincronizaEstadoDaReplica()` chama `canal.getState(null, 10000)`. O coordenador escreve contas + versão;
+  a réplica nova lê e substitui. Se é a primeira réplica, o JGroups não faz nada.
+- **`synchronized`:** agora o teclado e o JGroups mexem no mesmo mapa; um espera o outro terminar.
+- **Teste (06/dez), 2 cópias:** criar Ana na cópia 1 → aparece na 2; criar Bia na 2 → aparece na 1;
+  "criar Ana" de novo é recusado; transferência numa cópia → montante OK e **mesma versão** nas duas.
+  Cópia que entra **depois** recebe "Estado recebido: 2 conta(s), versão 3", com o extrato completo.

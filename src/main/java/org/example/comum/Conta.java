@@ -15,26 +15,28 @@ public class Conta implements Serializable {
     private long saldoCentavos;
     private final List<Transacao> extrato = new ArrayList<>();
 
-    public Conta(String uid, String nome, String senha) {
+    // "quando" vem de fora: quem pediu a operação marca a hora UMA vez e manda para todas as réplicas.
+    // Se cada réplica olhasse o próprio relógio, os extratos ficariam diferentes entre elas.
+    public Conta(String uid, String nome, String senha, LocalDateTime quando) {
         this.uid = uid;
         this.nome = nome;
         this.senha = senha;
         this.saldoCentavos = SALDO_INICIAL;
-        extrato.add(new Transacao(LocalDateTime.now(), "ABERTURA", SALDO_INICIAL, null));
+        extrato.add(new Transacao(quando, "ABERTURA", SALDO_INICIAL, null));
     }
 
     // Tira dinheiro. Devolve false (e não mexe em nada) se não tiver saldo.
-    public boolean debitar(long valor, String contaDestino) {
+    public boolean debitar(long valor, String contaDestino, LocalDateTime quando) {
         if (valor <= 0 || valor > saldoCentavos) return false;
         saldoCentavos -= valor;
-        extrato.add(new Transacao(LocalDateTime.now(), "ENVIADA", valor, contaDestino));
+        extrato.add(new Transacao(quando, "ENVIADA", valor, contaDestino));
         return true;
     }
 
     // Coloca dinheiro.
-    public void creditar(long valor, String contaOrigem) {
+    public void creditar(long valor, String contaOrigem, LocalDateTime quando) {
         saldoCentavos += valor;
-        extrato.add(new Transacao(LocalDateTime.now(), "RECEBIDA", valor, contaOrigem));
+        extrato.add(new Transacao(quando, "RECEBIDA", valor, contaOrigem));
     }
 
     public boolean senhaConfere(String tentativa) {
