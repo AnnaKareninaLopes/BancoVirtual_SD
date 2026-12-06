@@ -346,3 +346,28 @@ disso no teste em 2 computadores.
   criar conta, nome repetido recusado, senha certa/errada, transferência e "Saldo insuficiente" funcionaram;
   ao fechar a cópia 1, a cópia 2 virou coordenadora e o NameServer mostrou o **rebind**; o lookup seguinte
   achou a cópia 2, com todos os dados. Montante sempre OK.
+
+---
+
+## 14. Lock distribuído: JGroups 5.5.8 → 5.3.24 (06/dez)
+- **Para que serve o lock:** a mesma conta pode ser movimentada ao mesmo tempo a partir de servidores diferentes
+  (ex.: a Ana no celular e no computador, cada pedido num servidor de controle). Sem trava, os dois consultam
+  o saldo ao mesmo tempo, os dois veem $1.000 e os dois aprovam $800. Com trava, um espera o outro terminar.
+  Na transferência travamos as **duas** contas, sempre na **ordem do UID** (evita deadlock, dica do enunciado).
+- **Descoberta:** o JGroups **retirou** o lock (`LockService`, `CENTRAL_LOCK`, `CENTRAL_LOCK2`) a partir da **5.4**.
+  A última versão com ele é a **5.3.24.Final**. Testei nosso código (Dados + gRPC) nela: funciona sem mudança,
+  e todos os protocolos do `jgroups-banco.xml` existem. O `exemplo-Mutex` do professor usa esse mesmo lock.
+- **Por que foi retirado:** o código aponta para o texto do autor do JGroups, Bela Ban, *"I hate distributed locks!"*
+  (belaban.blogspot.com, 2020): *"Multiple cluster members in JGroups can hold the same lock when there is a partition."*
+  Se a rede se divide, cada lado elege um coordenador e os dois concedem a mesma trava. Sem partição, funciona.
+  A alternativa sugerida por ele é **consenso** (jgroups-raft: a trava só vale com a maioria), mais complexa
+  e que pode deixar pedidos bloqueados por muito tempo.
+- **Escolha:** usar o lock da 5.3.24 (`CENTRAL_LOCK2`: quando o coordenador cai, o novo reconstrói a tabela
+  de travas perguntando a todos). Motivos: é o que o enunciado/professor pedem (barema: "bloqueios/travas" do JGroups);
+  a falha só ocorre com partição de rede, que o enunciado coloca como item **opcional** ("curiosidades");
+  e há uma 2ª proteção: o Dados confere o saldo dentro do `aplicarTransferencia`, em ordem total.
+  Para o relatório: **ponto fraco consciente** (AP × CP, consenso, particionamento primário).
+- **Particionamento (opcional, se sobrar tempo):** "particionamento primário" dos slides: só o lado com
+  **maioria** (quórum, o mesmo número do religamento do passo 7) aceita escritas; a minoria fica só leitura.
+  Na reunião (`MERGE3` → MergeView), a minoria copia o estado da maioria (`getState`). Isso também evita
+  a trava duplicada.

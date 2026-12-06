@@ -12,7 +12,9 @@
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <jgroups.version>5.5.8.Final</jgroups.version>
+        <!-- 5.3.24: última versão com lock distribuído (LockService + CENTRAL_LOCK2), retirado a partir da 5.4.
+             O lock é depreciado pelo autor (falha em partição de rede); escolha explicada no histórico e no relatório. -->
+        <jgroups.version>5.3.24.Final</jgroups.version>
         <!-- gRPC: versão da biblioteca e do "compilador" protoc (precisam combinar) -->
         <grpc.version>1.86.0</grpc.version>
         <protobuf.version>3.25.9</protobuf.version>
