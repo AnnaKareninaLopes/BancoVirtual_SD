@@ -5,7 +5,7 @@ Plano de **quais arquivos o trabalho vai ter e o que vai em cada um**.
 
 - Enunciado: `docs/SD_TRABALHO - Banco Virtual.pdf` (fora do git; cada um tem o seu, do Classroom)
 - Desenho da arquitetura: `docs/mapa-banco-virtual.png`
-- O que já foi feito e por quê: `docs/diario-de-bordo.md`
+- O que já foi feito e por quê: `docs/historico-do-projeto.md`
 
 ---
 
@@ -41,7 +41,7 @@ BancoVirtual_SD/
 ├── banco.sh                        script para rodar na apresentação
 ├── LEIAME.txt                      como compilar e executar (pedido no enunciado)
 ├── docs/
-│   ├── diario-de-bordo.md
+│   ├── historico-do-projeto.md
 │   ├── mapa-banco-virtual.png/.svg/.html
 │   └── relatorio.pdf               relatório final
 └── src/main/
@@ -133,4 +133,4 @@ BancoVirtual_SD/
 - Abrir o projeto no IntelliJ (ou outra IDE com Maven) e esperar o Maven baixar as dependências.
 - Na configuração de execução, usar **VM options** `-Djava.net.preferIPv4Stack=true`
   e marcar **Allow multiple instances** para rodar várias cópias.
-- Detalhes em `docs/diario-de-bordo.md`, seção 4.
+- Detalhes em `docs/historico-do-projeto.md`, seção 4.

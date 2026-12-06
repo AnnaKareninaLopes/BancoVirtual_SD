@@ -1,4 +1,4 @@
-# Diário de bordo: Banco Virtual (SD)
+# Histórico do projeto: Banco Virtual (SD)
 
 Anotações do que foi feito, **por que** foi feito e **como explicar**.
 Serve para estudar, para o relatório e para a apresentação.
@@ -261,3 +261,28 @@ disso no teste em 2 computadores.
 2. Passo 2 do plano: `RpcDispatcher` (criar/transferir em todas as réplicas, na mesma ordem)
    e `getState/setState` (quem entra depois recebe as contas).
    Objetivo: criar a Ana numa cópia e ela aparecer no `listar` da outra.
+
+---
+
+## 11. gRPC no pom.xml (06/dez)
+- Conferi o enunciado de novo: **só a lista "CURIOSIDADES" é opcional** (criptografia, partição de rede,
+  compressão...). Gateway, 2 canais, lock, disco e quórum ao religar são obrigatórios. A UI pode ser só CLI.
+- O `pom.xml` ganhou 4 partes:
+  - **Dependências do gRPC** (`grpc-netty-shaded`, `grpc-protobuf`, `grpc-stub`): rede, formato das
+    mensagens e o "objeto remoto" que o cliente chama. Mais `annotations-api`, que o código gerado usa
+    e o Java 9+ não traz mais.
+  - **`protobuf-maven-plugin`**: a cada build, lê `src/main/proto/*.proto` e **gera** as classes Java do gRPC
+    (em `target/`, ninguém escreve essas classes à mão).
+  - **`os-maven-plugin`**: descobre o sistema (Windows/Linux) para baixar o `protoc` certo.
+  - **`maven-shade-plugin`**: `package` junta o nosso código, o JGroups e o gRPC num único `target/banco.jar`,
+    que o `banco.sh` vai rodar na apresentação.
+  - Versões: gRPC 1.86.0 e protobuf 3.25.9 (precisam combinar entre si).
+- **Problema:** o Maven não conseguia baixar (`os-maven-plugin ... could not be resolved`).
+  Causa: o **Avast** faz "varredura HTTPS": abre a conexão segura e troca o certificado do site pelo dele.
+  O Windows confia no Avast, o Java não, e o Maven recusa o download.
+  O Maven Central só aceita HTTPS, para ninguém trocar uma biblioteca por uma falsa no caminho.
+  (O **nosso banco não usa HTTPS**: JGroups e gRPC vão em texto simples. Criptografia é o item opcional.)
+- **Solução:** desligar o Avast enquanto o Maven baixa, apagar `~/.m2/repository/kr/motd`
+  (o Maven guarda a falha num arquivo `.lastUpdated` e não tenta de novo), recarregar o Maven
+  e rodar **Lifecycle → package** → `BUILD SUCCESS`.
+  Depois de baixado, fica guardado no `.m2`; só precisa repetir se entrar dependência nova.
