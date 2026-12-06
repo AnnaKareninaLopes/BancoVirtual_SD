@@ -34,7 +34,19 @@ Atualizado a cada passo novo do projeto.
 | VM options | `-Djava.net.preferIPv4Stack=true` |
 | Allow multiple instances | ☐ desmarcado (só existe **um** NameServer) |
 
-6. **OK**.
+6. Do mesmo jeito, a configuração do **ServidorControle**:
+
+| Campo | Valor |
+|---|---|
+| Name | `ServidorControle` |
+| Main class | `org.example.controle.ServidorControle` |
+| VM options | `-Djava.net.preferIPv4Stack=true` |
+| Allow multiple instances | ☑ marcado |
+
+Atalho: abrir o arquivo `.java` e clicar no **▶ verde** ao lado do `main` cria a configuração sozinho;
+depois é só acrescentar a VM option e o *Allow multiple instances* em **Edit Configurations**.
+
+7. **OK**.
 
 **Antes do 1º build com o `banco.proto`:** desligar a varredura HTTPS do antivírus.
 O Maven precisa baixar o `protoc` e o gerador do gRPC (seção 6, 1ª linha).
@@ -109,6 +121,42 @@ Os programas abrem em abas separadas, embaixo (como as cópias).
 e, quando o NameServer abre, se registra sozinho.
 
 As funções gRPC do Dados (criar, transferir, saldo...) são testadas no Passo 4, quando o Controle chamar.
+
+---
+
+## 4c. Roteiro de teste do Passo 4 (Controle + lock)
+
+Ordem para abrir: **NameServer** → **ServidorDados** (1 cópia basta) → **ServidorControle** (cópia 1).
+
+| # | Onde | Digitar | O que deve aparecer |
+|---|---|---|---|
+| 1 | Controle 1 | `abrir Ana 1` e `abrir Bia 2` | `OK | UID ...` duas vezes |
+| 2 | Controle 1 | `abrir Ana 9` | `Já existe conta com o nome Ana` |
+| 3 | Controle 1 | `login Ana errada` | `Identificador ou senha inválidos.` |
+| 4 | Controle 1 | `login Ana 1` e depois `saldo` | `Login OK...` e `Saldo: $1000,00` |
+| 5 | — | rodar o **ServidorControle de novo** (cópia 2) | `>> Estado recebido: 1 sessão(ões) online` ← a sessão da Ana foi replicada |
+| 6 | Controle 2 | `login Bia 2` | `Login OK...` |
+| 7 | Controle 1 | `travar Ana 15` | `>> TRAVEI a conta Ana por 15 s` |
+| 8 | Controle 2 (rápido, em menos de 15 s) | `transferir Ana 100` | `Pedindo as travas...` e **fica esperando** ← **o lock funcionando** entre servidores |
+| 9 | — | esperar | Controle 1: `>> DESTRAVEI a conta Ana`; logo depois, Controle 2: `Transferido $100,00 para Ana` |
+| 10 | Controle 2 | `transferir Bia 5` | `Não é possível transferir para a própria conta.` |
+| 11 | Controle 2 | `transferir Ana 5000` | `Saldo insuficiente.` |
+| 12 | Controle 1 | `extrato` | ABERTURA $1000 e RECEBIDA $100 |
+| 13 | Controle 1 e 2 | `montante` | `$2000,00 (esperado $2000,00) OK` |
+
+**Balanceamento:** transferências que chegam pelo gRPC (do Gateway/Cliente, passos 5 e 6) são repassadas pelo
+coordenador, em rodízio, para as cópias do Controle (`[balanceamento] ...` no console do coordenador).
+Pelo teclado, a transferência roda na própria cópia (como no roteiro acima).
+
+**Para a apresentação (lock com transferências reais):** acrescentar nas VM options do ServidorControle
+`-Dbanco.demora=5`. Cada transferência segura as travas por 5 s, e os consoles mostram
+`[lock] ... esperando travas...`, `travei`, `destravei`.
+
+**Extra (Dados cai):** abra uma 2ª cópia do ServidorDados, feche a 1ª (`sair`) e rode `saldo` no Controle.
+Funciona: o Controle busca o Dados de novo no NameServer e acha o novo coordenador.
+
+Quem espera uma trava desiste depois de **30 s** (`Conta ocupada; tente de novo.`).
+Para ver isso acontecer: `travar Ana 40` no passo 7.
 
 ---
 

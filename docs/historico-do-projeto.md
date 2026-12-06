@@ -371,3 +371,54 @@ disso no teste em 2 computadores.
   **maioria** (quórum, o mesmo número do religamento do passo 7) aceita escritas; a minoria fica só leitura.
   Na reunião (`MERGE3` → MergeView), a minoria copia o estado da maioria (`getState`). Isso também evita
   a trava duplicada.
+
+---
+
+## 15. Camada de Controle: sessões + lock (06/dez)
+- **Separação das camadas:** Controle = "**pode** fazer?" (sessão, senha, saldo, trava); Dados = "**onde** está e
+  como guardar". Analogia: atendente × cofre. O cliente nunca fala direto com o Dados.
+- **`controle/ServidorControle`** (canal JGroups "Controle", `jgroups-controle.xml`):
+  - **Login:** confere a senha no Dados (`ConferirSenha`, só sim/não) e cria uma **sessão** (token aleatório).
+    Depois o cliente se identifica pelo token, não pela senha. Aceita UID ou nome como identificador.
+  - **Sessões replicadas** (`RpcDispatcher` + `getState`, como no Dados): são o estado da camada
+    ("clientes autenticados, atualmente online", diz o enunciado). Se o coordenador cai, ninguém perde o login.
+  - **Transferência (realizaTransferencia):** sessão → trava as **duas** contas na **ordem do UID** →
+    consulta o saldo no Dados → pede a transferência → destrava no `finally` (sempre, mesmo com erro).
+    `tryLock` com limite de 30 s: se a conta continuar ocupada, responde "Conta ocupada; tente de novo."
+  - Acha o Dados pelo NameServer; se o Dados que conhecia caiu, **busca de novo** e tenta mais uma vez.
+  - O coordenador se registra como **"Controle"** no NameServer (rebind igual ao Dados).
+- **`comum/RegistroNoNameServer`:** o código de "registrar o coordenador + rebind + reconfirmar a cada 5 s"
+  saiu do `ServidorDados` para esta classe, usada pelo Dados e pelo Controle (sem repetir código).
+- **`jgroups-controle.xml`:** igual ao do Dados + **`CENTRAL_LOCK2`** (o lock só existe nesta camada) e
+  endereço/porta de multicast próprios (239.8.8.9:45589), para os dois canais não dividirem o mesmo tráfego.
+- **`banco.proto`:** serviço **Controle** (AbrirConta, Login, Logout, BuscarPorNome, Saldo, Extrato,
+  Transferir, Montante).
+- **Teste (06/dez):** NameServer + 2 Dados + 2 Controles. Conta repetida recusada; senha errada recusada;
+  a 2ª cópia do Controle recebeu a sessão já aberta; com a conta da Ana travada na cópia 1, a transferência
+  da cópia 2 **esperou** e só passou depois de destravar; transferência para si mesmo e sem saldo recusadas;
+  ao fechar o Dados 1, o Controle continuou funcionando com o Dados 2; montante sempre OK.
+
+---
+
+## 16. Balanceamento de carga no Controle + lock visível (06/dez)
+- **Problema percebido:** pelo desenho básico (Gateway → NameServer → **coordenador** do Controle), todos os pedidos
+  caíam no mesmo servidor. A trava protegia pedidos simultâneos **dentro** dele (cada pedido gRPC é uma thread),
+  mas as outras réplicas só ficavam de reserva, e a disputa **entre servidores** não acontecia com clientes reais.
+- **Solução (DICA da pág. 5 do enunciado):** o coordenador "sorteia algum membro de seu grupo para repassar o pedido
+  (balanceamento de carga) mas, ainda assim, o próprio coordenador é quem repassará a resposta ao cliente do RPC".
+  - O coordenador recebe a transferência (gRPC), confere a sessão, escolhe uma réplica em **rodízio** (pode ser ele)
+    e repassa com `RpcDispatcher.callRemoteMethod` (só para aquela réplica).
+  - A réplica escolhida executa `executarTransferencia` (travas, saldo, Dados) e devolve o resultado ao coordenador,
+    que **responde ao cliente**.
+  - O repasse vai com a flag **OOB** ("fora da fila"): a réplica fica esperando a trava, e quem concede a trava
+    (`CENTRAL_LOCK2`) é o coordenador, pelo mesmo canal. Na fila normal, o pedido bloquearia a chegada da
+    "trava concedida" e os dois esperariam para sempre. Conferido no código do JGroups: as mensagens do lock são normais.
+- **Mensagens no console** de cada réplica: `[balanceamento] ...` no coordenador e
+  `[lock] Ana -> Bia: esperando travas... / travei / destravei` em quem executa.
+- **"Câmera lenta" para a apresentação:** `-Dbanco.demora=5` (VM option) segura as travas por 5 s em cada
+  transferência, para a disputa ficar visível. Sem a opção, não há demora.
+- O Dados passou a devolver o **nome** junto com o saldo (para as mensagens mostrarem nomes, não UIDs).
+- **Teste (06/dez):** 3 réplicas do Controle com demora de 3 s; 3 clientes gRPC ao mesmo tempo:
+  Ana→Bia $600, Ana→Caio $600, Bia→Ana $100. Cada uma rodou numa réplica **diferente**; as respostas chegaram
+  em 3 s, 6 s e 9 s (uma esperando a outra pela trava); Ana→Caio foi recusada por saldo insuficiente
+  (sobravam $400); montante $3000 OK; saldo final da Ana $500.

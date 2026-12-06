@@ -69,7 +69,8 @@ public class DadosServiceImpl extends DadosGrpc.DadosImplBase {
     @Override
     public void saldo(Uid pedido, StreamObserver<RespostaSaldo> resposta) {
         Long saldo = servidor.saldo(pedido.getUid());
-        enviar(resposta, saldo != null ? RespostaSaldo.newBuilder().setOk(true).setSaldoCentavos(saldo).build()
+        enviar(resposta, saldo != null ? RespostaSaldo.newBuilder().setOk(true).setSaldoCentavos(saldo)
+                                                      .setNome(servidor.nomeDaConta(pedido.getUid())).build()
                                        : RespostaSaldo.newBuilder().setOk(false).build());
     }
 

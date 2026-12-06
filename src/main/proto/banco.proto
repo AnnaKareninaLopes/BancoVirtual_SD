@@ -41,7 +41,7 @@ message Uid                 { string uid = 1; }
 // Resposta genérica: deu certo? por quê não? (e o UID, quando houver)
 message Resultado { bool ok = 1; string mensagem = 2; string uid = 3; }
 
-message RespostaSaldo   { bool ok = 1; int64 saldo_centavos = 2; }
+message RespostaSaldo   { bool ok = 1; int64 saldo_centavos = 2; string nome = 3; }   // nome: para mensagens/telas
 
 message LinhaExtrato {
   string quando = 1;          // data e hora (texto)
@@ -57,3 +57,23 @@ message RespostaMontante {
   int32 quantidade_contas = 3;
   int64 versao = 4;
 }
+
+// ---------------------------------------------------------------------------
+// Controle: regras do banco (sessões, lock, saldo). Quem chama é o Gateway.
+// Depois do login, o cliente se identifica pelo TOKEN (não manda mais a senha).
+// ---------------------------------------------------------------------------
+service Controle {
+  rpc AbrirConta    (PedidoCriarConta)           returns (Resultado);
+  rpc Login         (PedidoLogin)                returns (RespostaLogin);
+  rpc Logout        (Token)                      returns (Resultado);
+  rpc BuscarPorNome (Nome)                       returns (Resultado);        // "chave PIX" -> UID
+  rpc Saldo         (Token)                      returns (RespostaSaldo);
+  rpc Extrato       (Token)                      returns (RespostaExtrato);
+  rpc Transferir    (PedidoTransferenciaCliente) returns (Resultado);        // origem = dono do token
+  rpc Montante      (Vazio)                      returns (RespostaMontante);
+}
+
+message PedidoLogin   { string identificador = 1; string senha = 2; }   // identificador = UID ou nome
+message RespostaLogin { bool ok = 1; string mensagem = 2; string token = 3; string uid = 4; string nome = 5; }
+message Token         { string token = 1; }
+message PedidoTransferenciaCliente { string token = 1; string uid_destino = 2; int64 valor_centavos = 3; }

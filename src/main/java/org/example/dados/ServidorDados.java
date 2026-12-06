@@ -3,16 +3,14 @@ package org.example.dados;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import org.example.comum.Conta;
-import org.example.comum.NomesRpc;
+import org.example.comum.RegistroNoNameServer;
 import org.example.comum.Transacao;
 import org.example.grpc.RespostaMontante;
-import org.jgroups.Event;
 import org.jgroups.JChannel;
 import org.jgroups.Receiver;
 import org.jgroups.View;
 import org.jgroups.blocks.RequestOptions;
 import org.jgroups.blocks.RpcDispatcher;
-import org.jgroups.stack.IpAddress;
 import org.jgroups.util.RspList;
 
 import java.io.InputStream;
@@ -34,9 +32,8 @@ public class ServidorDados implements Receiver {
     private final Map<String, Conta> contas = new HashMap<>();   // UID -> Conta
     private long versao = 0;   // quantas escritas esta réplica já aplicou (igual em todas, graças à ordem total)
 
-    private Server servidorGrpc;         // a "porta" gRPC desta réplica (o Controle chama por aqui)
-    private String meuEnderecoGrpc;      // "IP:porta" que vai para o NameServer
-    private volatile Boolean nameServerOk;   // só para não repetir o mesmo aviso a cada 5 s
+    private Server servidorGrpc;            // a "porta" gRPC desta réplica (o Controle chama por aqui)
+    private RegistroNoNameServer registro;  // coordenador se registra como "Dados" (e rebind quando muda)
 
     public static void main(String[] args) throws Exception {
         new ServidorDados().iniciar();
@@ -51,7 +48,6 @@ public class ServidorDados implements Receiver {
         sincronizaEstadoDaReplica();
 
         iniciarGrpc();
-        Thread.startVirtualThread(this::manterRegistro);   // roda "por fora", sem travar o teclado
 
         lerTeclado();
         servidorGrpc.shutdownNow();
@@ -70,39 +66,8 @@ public class ServidorDados implements Receiver {
         servidorGrpc = ServerBuilder.forPort(0)        // 0 = o sistema escolhe uma porta livre
                 .addService(new DadosServiceImpl(this))
                 .build().start();
-        meuEnderecoGrpc = meuIp() + ":" + servidorGrpc.getPort();
-        System.out.println(">> Porta gRPC: " + meuEnderecoGrpc + "   (NameServer em " + NomesRpc.enderecoNameServer() + ")");
-    }
-
-    // O mesmo IP que o JGroups está usando (no laboratório: o IP da rede, não "localhost")
-    private String meuIp() {
-        IpAddress fisico = (IpAddress) canal.down(new Event(Event.GET_PHYSICAL_ADDRESS, canal.getAddress()));
-        return fisico.getIpAddress().getHostAddress();
-    }
-
-    private boolean souCoordenador() {
-        View view = canal.getView();
-        return view != null && canal.getAddress().equals(view.getCoord());   // coordenador = 1º da lista
-    }
-
-    // A cada 5 s, se eu sou o coordenador, reconfirmo "Dados -> meu endereço" no NameServer.
-    // Assim o registro volta sozinho se o NameServer for aberto depois ou reiniciado.
-    private void manterRegistro() {
-        while (true) {
-            if (souCoordenador()) registrarNoNameServer();
-            try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
-        }
-    }
-
-    private void registrarNoNameServer() {
-        try {
-            NomesRpc.registrar("Dados", meuEnderecoGrpc);
-            if (!Boolean.TRUE.equals(nameServerOk)) System.out.println(">> Registrado no NameServer: Dados -> " + meuEnderecoGrpc);
-            nameServerOk = true;
-        } catch (Exception e) {
-            if (!Boolean.FALSE.equals(nameServerOk)) System.out.println(">> NameServer não respondeu; tento de novo a cada 5 s.");
-            nameServerOk = false;
-        }
+        registro = new RegistroNoNameServer(canal, "Dados", servidorGrpc.getPort());
+        registro.iniciar();
     }
 
     // ---------- comandos de teste pelo teclado (o de verdade vem do Controle, via gRPC) ----------
@@ -225,6 +190,11 @@ public class ServidorDados implements Receiver {
         return c == null ? null : c.getSaldoCentavos();
     }
 
+    public synchronized String nomeDaConta(String uid) {   // null = conta não existe
+        Conta c = contas.get(uid);
+        return c == null ? null : c.getNome();
+    }
+
     public synchronized List<Transacao> extrato(String uid) {   // null = conta não existe
         Conta c = contas.get(uid);
         return c == null ? null : new ArrayList<>(c.getExtrato());   // cópia: quem recebe não mexe na original
@@ -256,11 +226,7 @@ public class ServidorDados implements Receiver {
     @Override
     public void viewAccepted(View view) {
         System.out.println(">> Membros agora: " + view.getMembers());
-        // Rebind: se o coordenador antigo caiu e agora sou eu, me registro já (sem esperar os 5 s).
-        if (meuEnderecoGrpc != null && souCoordenador()) {
-            System.out.println(">> Sou o coordenador do canal Dados.");
-            Thread.startVirtualThread(this::registrarNoNameServer);   // fora da thread do JGroups
-        }
+        if (registro != null) registro.mudouAView();   // rebind, se agora o coordenador sou eu
     }
 
     // No coordenador: escreve tudo o que tem para a réplica que está entrando.

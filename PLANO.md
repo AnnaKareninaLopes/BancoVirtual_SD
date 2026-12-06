@@ -119,7 +119,7 @@ BancoVirtual_SD/
 | 1 | Contas só na memória, só JGroups (sem gRPC) | `Conta`, `Transacao`, `ServidorDados` | feito (26/nov) |
 | 2 | Estado entre réplicas + escrita replicada + montante | `getState/setState`, `RpcDispatcher`, `jgroups-banco.xml` (SEQUENCER); o estado ficou no próprio `ServidorDados` | feito (06/dez) |
 | 3 | gRPC + NameServer | `banco.proto`, `NameServer`, `DadosServiceImpl`, `NomesRpc`, `pom.xml` | feito (06/dez) |
-| 4 | Camada de controle (sessões, regras, lock) | `ServidorControle`, `ControleServiceImpl` | a fazer |
+| 4 | Camada de controle (sessões, regras, lock) | `ServidorControle`, `ControleServiceImpl` | feito (06/dez) |
 | 5 | Gateway | `Gateway` | a fazer |
 | 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | a fazer |
 | 7 | Disco + religar com quórum | `Disco`, ajustes no `ServidorDados` | a fazer |

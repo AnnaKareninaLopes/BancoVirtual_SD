@@ -1,0 +1,47 @@
+<!--
+  Pilha de protocolos do canal "Controle".
+  Igual ao jgroups-banco.xml (canal "Dados") + CENTRAL_LOCK2 (lock distribuído das contas).
+  O lock só existe nesta camada: o Dados não usa, então lá ele não entra (barema: evitar protocolos desnecessários).
+
+  CENTRAL_LOCK2: os pedidos de trava vão ao coordenador, que tem a fila e concede por ordem de chegada.
+  Se o coordenador cai, o novo pergunta a todos quais travas existiam e reconstrói a tabela.
+  Depreciado pelo autor do JGroups (falha em partição de rede); escolha explicada no histórico (seção 14).
+
+  TODO (dia 10): revisar cada protocolo e justificar no relatório.
+-->
+<config xmlns="urn:org:jgroups"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="urn:org:jgroups http://www.jgroups.org/schema/jgroups.xsd">
+
+    <!-- Transporte: multicast IP (UDP). Porta de multicast diferente do canal Dados. -->
+    <UDP bind_addr="${jgroups.bind_addr:site_local,loopback}"
+         mcast_addr="${jgroups.udp.mcast_addr:239.8.8.9}"
+         mcast_port="${jgroups.udp.mcast_port:45589}"/>
+
+    <RED/>
+    <!-- Descoberta de membros -->
+    <PING/>
+    <MERGE3 max_interval="30s" min_interval="10s"/>
+    <!-- Detecção de falhas -->
+    <FD_SOCK2/>
+    <FD_ALL3/>
+    <VERIFY_SUSPECT2 timeout="1.5s"/>
+    <BARRIER/>
+    <!-- Entrega confiável (multicast e unicast) -->
+    <pbcast.NAKACK2 xmit_interval="0.5s"/>
+    <UNICAST3 xmit_interval="0.5s"/>
+    <pbcast.STABLE desired_avg_gossip="50s" max_bytes="4M"/>
+    <!-- Composição do grupo (views, coordenador) -->
+    <pbcast.GMS print_local_addr="true" join_timeout="1s"/>
+    <!-- Controle de fluxo -->
+    <MFC max_credits="4M" min_threshold="0.4"/>
+    <UFC max_credits="4M" min_threshold="0.4"/>
+    <!-- Ordem total: tudo passa pelo coordenador, que numera as mensagens -->
+    <SEQUENCER/>
+    <!-- Fragmentação de mensagens grandes -->
+    <FRAG2 frag_size="60K"/>
+    <!-- Transferência de estado (getState/setState): sessões dos clientes online -->
+    <pbcast.STATE_TRANSFER/>
+    <!-- Lock distribuído (LockService) -->
+    <CENTRAL_LOCK2/>
+</config>
