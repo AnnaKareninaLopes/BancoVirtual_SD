@@ -14,7 +14,7 @@ Plano de **quais arquivos o trabalho vai ter e o que vai em cada um**.
 | O quê | Escolha |
 |---|---|
 | Linguagem | Java 25, projeto Maven (`pom.xml`) |
-| Comunicação em grupo | JGroups **5.5.8.Final** (a aula usou 3.6.4; alguns nomes mudam) |
+| Comunicação em grupo | JGroups **5.3.24.Final** (última com LockService; ver histórico seção 14) |
 | RPC | **gRPC** (o enunciado permite RMI, gRPC ou WebService) |
 | NameServer | serviço gRPC próprio, com `registrar` e `buscar` |
 | Camadas (canais JGroups) | **"Controle"** (regras, sessões, lock) e **"Dados"** (contas, extratos, disco) |
@@ -120,7 +120,7 @@ BancoVirtual_SD/
 | 2 | Estado entre réplicas + escrita replicada + montante | `getState/setState`, `RpcDispatcher`, `jgroups-banco.xml` (SEQUENCER); o estado ficou no próprio `ServidorDados` | feito (06/dez) |
 | 3 | gRPC + NameServer | `banco.proto`, `NameServer`, `DadosServiceImpl`, `NomesRpc`, `pom.xml` | feito (06/dez) |
 | 4 | Camada de controle (sessões, regras, lock) | `ServidorControle`, `ControleServiceImpl` | feito (06/dez) |
-| 5 | Gateway | `Gateway` | a fazer |
+| 5 | Gateway | `Gateway` | feito (06/dez) |
 | 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | a fazer |
 | 7 | Disco + religar com quórum | `Disco`, ajustes no `ServidorDados` | a fazer |
 | 8 | Entregáveis | XML justificado, `banco.sh`, `LEIAME.txt`, relatório | a fazer |

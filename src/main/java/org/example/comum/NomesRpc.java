@@ -7,6 +7,11 @@ import org.example.grpc.Nome;
 import org.example.grpc.NameServerGrpc;
 import org.example.grpc.Registro;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
 // Atalho para falar com o NameServer (registrar / buscar um nome), usado por todas as camadas.
@@ -34,6 +39,24 @@ public class NomesRpc {
         } finally {
             conexao.shutdownNow();
         }
+    }
+
+    // IP deste computador na rede local, para quem NÃO está num canal JGroups (o Gateway) se registrar.
+    // Ordem: -Dbanco.ip=... ; senão o -Djgroups.bind_addr, se for um IP ; senão o 1º IPv4 de rede local (192.168..., 10...).
+    public static String meuIp() {
+        String escolhido = System.getProperty("banco.ip");
+        if (escolhido != null) return escolhido;
+        String bind = System.getProperty("jgroups.bind_addr", "");
+        if (bind.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) return bind;
+        try {
+            for (NetworkInterface placa : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!placa.isUp() || placa.isLoopback() || placa.isVirtual()) continue;
+                for (InetAddress ip : Collections.list(placa.getInetAddresses())) {
+                    if (ip instanceof Inet4Address && ip.isSiteLocalAddress()) return ip.getHostAddress();
+                }
+            }
+        } catch (SocketException ignorada) { }
+        return "127.0.0.1";   // sem rede: só funciona no mesmo PC
     }
 
     // lookup: devolve "IP:porta" do serviço, ou null se ninguém registrou esse nome.

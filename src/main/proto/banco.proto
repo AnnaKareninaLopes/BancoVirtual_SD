@@ -77,6 +77,22 @@ service Controle {
   rpc Montante      (Vazio)                      returns (RespostaMontante);
 }
 
+// ---------------------------------------------------------------------------
+// Banco: a API que o CLIENTE vê. Oferecida pelo Gateway (registrado como "Banco" no NameServer).
+// O Gateway não executa nada: só REQUISITA ao Controle (requisitaLogin, requisitaTransferencia...).
+// Mesmas mensagens do Controle.
+// ---------------------------------------------------------------------------
+service Banco {
+  rpc AbrirConta    (PedidoCriarConta)           returns (Resultado);
+  rpc Login         (PedidoLogin)                returns (RespostaLogin);
+  rpc Logout        (Token)                      returns (Resultado);
+  rpc BuscarPorNome (Nome)                       returns (Resultado);
+  rpc Saldo         (Token)                      returns (RespostaSaldo);
+  rpc Extrato       (Token)                      returns (RespostaExtrato);
+  rpc Transferir    (PedidoTransferenciaCliente) returns (Resultado);
+  rpc Montante      (Vazio)                      returns (RespostaMontante);
+}
+
 message PedidoLogin   { string identificador = 1; string senha = 2; }   // identificador = UID ou nome
 message RespostaLogin { bool ok = 1; string mensagem = 2; string token = 3; string uid = 4; string nome = 5; }
 message Token         { string token = 1; }

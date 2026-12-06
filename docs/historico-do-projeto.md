@@ -447,3 +447,26 @@ disso no teste em 2 computadores.
     saldo da Ana $700 (saiu só uma vez).
   - pedido-Y repassado à cópia 2, que foi **derrubada** segurando as travas: o coordenador percebeu, executou
     o mesmo pedido, saldo $400 (saiu uma vez), montante $2000 OK.
+
+---
+
+## 18. Gateway (06/dez)
+- **O que é:** o front-end (FE dos slides). O Cliente só conversa com ele. Não tem regra nem réplicas: só repassa.
+- **Enunciado (pág. 4):** o gateway registra "Banco" no NameServer; o cliente faz `lookup("Banco")`; o gateway
+  *pede* ao Controle, não executa: funções `requisitaTransferencia()`, `requisitaSaldo()`, etc.
+- **banco.proto:** serviço `Banco` (a API do Cliente), com as mesmas mensagens do Controle.
+- **Gateway.java:**
+  - gRPC em porta livre; registra `Banco -> IP:porta` e reconfirma a cada 5 s (se o NameServer reiniciar, volta sozinho).
+  - O IP vem de `NomesRpc.meuIp()`: `-Dbanco.ip=...`, ou o `-Djgroups.bind_addr` (se for IP), ou o 1º IPv4 da rede
+    local. (As réplicas pegam o IP pelo JGroups; o Gateway não está em canal nenhum.)
+  - Cada `requisitaX` faz `lookup("Controle")` (guarda a conexão) e chama o coordenador do Controle.
+  - **Tolerância a falhas:** se o Controle não responder, esquece o endereço, espera 2 s, faz `lookup` de novo e
+    **reenvia o mesmo pedido** (até 8 tentativas, ~16 s: tempo para o novo coordenador fazer o rebind).
+  - A transferência ganha o **número do pedido** antes da 1ª tentativa (se o Cliente não mandou): o reenvio vai com o
+    mesmo número e não transfere duas vezes (seção 17).
+  - Prazo das chamadas: 15 s; transferência 120 s (pode esperar travas).
+- **Teste (06/dez):** NameServer + Dados + 2 Controles (demora 6 s) + Gateway + cliente de teste pelo `lookup("Banco")`.
+  Abrir conta, conta repetida recusada, login, busca: OK. Transferência repassada à cópia 2 e **o coordenador do
+  Controle derrubado no meio**: a cópia 2 virou coordenadora e fez rebind; o Gateway reenviou (tentativa 3) com o
+  mesmo número; resposta "Pedido repetido" (a 1ª execução tinha terminado), saldo $700 (saiu uma vez), a sessão da
+  Ana continuou valendo no novo coordenador, extrato com 2 linhas, montante $2000 OK.

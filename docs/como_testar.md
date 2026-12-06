@@ -43,10 +43,19 @@ Atualizado a cada passo novo do projeto.
 | VM options | `-Djava.net.preferIPv4Stack=true` |
 | Allow multiple instances | ☑ marcado |
 
+7. Do mesmo jeito, a configuração do **Gateway**:
+
+| Campo | Valor |
+|---|---|
+| Name | `Gateway` |
+| Main class | `org.example.gateway.Gateway` |
+| VM options | `-Djava.net.preferIPv4Stack=true` |
+| Allow multiple instances | ☐ desmarcado (só existe **um** Gateway) |
+
 Atalho: abrir o arquivo `.java` e clicar no **▶ verde** ao lado do `main` cria a configuração sozinho;
 depois é só acrescentar a VM option e o *Allow multiple instances* em **Edit Configurations**.
 
-7. **OK**.
+8. **OK**.
 
 **Antes do 1º build com o `banco.proto`:** desligar a varredura HTTPS do antivírus.
 O Maven precisa baixar o `protoc` e o gerador do gRPC (seção 6, 1ª linha).
