@@ -16,6 +16,9 @@
         <!-- gRPC: versão da biblioteca e do "compilador" protoc (precisam combinar) -->
         <grpc.version>1.86.0</grpc.version>
         <protobuf.version>3.25.9</protobuf.version>
+        <!-- Gerador do gRPC (só roda na compilação). O 1.86.0 trava no Windows
+             ("basic_string::_M_construct null"); o 1.85.0 funciona e o código gerado roda com a biblioteca 1.86.0 -->
+        <grpc.gerador.version>1.85.0</grpc.gerador.version>
     </properties>
 
     <dependencies>
@@ -70,7 +73,7 @@
                 <configuration>
                     <protocArtifact>com.google.protobuf:protoc:${protobuf.version}:exe:${os.detected.classifier}</protocArtifact>
                     <pluginId>grpc-java</pluginId>
-                    <pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc.version}:exe:${os.detected.classifier}</pluginArtifact>
+                    <pluginArtifact>io.grpc:protoc-gen-grpc-java:${grpc.gerador.version}:exe:${os.detected.classifier}</pluginArtifact>
                 </configuration>
                 <executions>
                     <execution>

@@ -320,3 +320,29 @@ disso no teste em 2 computadores.
 - **Teste (06/dez), 2 cópias:** criar Ana na cópia 1 → aparece na 2; criar Bia na 2 → aparece na 1;
   "criar Ana" de novo é recusado; transferência numa cópia → montante OK e **mesma versão** nas duas.
   Cópia que entra **depois** recebe "Estado recebido: 2 conta(s), versão 3", com o extrato completo.
+
+---
+
+## 13. gRPC + NameServer + rebind (06/dez)
+- **`src/main/proto/banco.proto`:** o "contrato". Serviço **NameServer** (`Registrar` = bind/rebind,
+  `Buscar` = lookup) e serviço **Dados** (`CriarConta`, `Transferir`, `BuscarUid`, `ConferirSenha`,
+  `Saldo`, `Extrato`, `Montante`): tudo o que o Controle vai pedir ao Dados.
+  O Maven gera as classes (`NameServerGrpc`, `DadosGrpc`, as mensagens) em `target/generated-sources`.
+  `ConferirSenha` devolve só sim/não: a senha nunca sai do Dados (mesma ideia do `senhaConfere`).
+- **`nameserver/NameServer`:** agenda `nome -> "IP:porta"` na porta **50050**. Mostra quando um registro muda.
+- **`comum/NomesRpc`:** atalho `registrar` / `buscar` usado por todas as camadas. Onde está o NameServer:
+  `-Dnameserver=IP:porta` (padrão `localhost:50050`). `usePlaintext()` = sem criptografia (TLS é opcional).
+- **`dados/DadosServiceImpl`:** a porta gRPC do Dados. Só traduz gRPC <-> Java, sem regras.
+- **`ServidorDados`:**
+  - as operações agora **devolvem** o resultado (UID, motivo do erro...), porque quem chama pode ser o gRPC;
+  - **toda** réplica abre uma porta gRPC (porta livre escolhida pelo sistema), porque qualquer uma pode virar
+    coordenadora; o endereço anunciado usa o **mesmo IP do JGroups** (no laboratório, o IP da rede);
+  - **só o coordenador** registra "Dados" no NameServer: ao virar coordenador (`viewAccepted` = **rebind**,
+    como pede o enunciado) e reconfirmando a cada 5 s (se o NameServer abrir depois ou reiniciar, o registro volta).
+- **Problema no build:** o gerador `protoc-gen-grpc-java` **1.86.0** trava no Windows
+  (`basic_string::_M_construct null not valid`). O 1.85.0 funciona. No `pom.xml`, só o gerador ficou em 1.85.0
+  (`grpc.gerador.version`); a biblioteca continua 1.86.0 (código gerado por versão mais antiga roda na mais nova).
+- **Teste (06/dez):** NameServer + 2 réplicas + um cliente de teste gRPC. Lookup achou a cópia 1;
+  criar conta, nome repetido recusado, senha certa/errada, transferência e "Saldo insuficiente" funcionaram;
+  ao fechar a cópia 1, a cópia 2 virou coordenadora e o NameServer mostrou o **rebind**; o lookup seguinte
+  achou a cópia 2, com todos os dados. Montante sempre OK.

@@ -1,0 +1,59 @@
+// Contrato do gRPC: as funções que cada serviço oferece e as mensagens que vão e voltam.
+// O Maven lê este arquivo e GERA as classes Java (em target/generated-sources). Ninguém escreve essas classes.
+syntax = "proto3";
+
+package banco;
+
+option java_package = "org.example.grpc";   // pacote das classes geradas
+option java_multiple_files = true;          // uma classe Java por mensagem
+
+// ---------------------------------------------------------------------------
+// NameServer: agenda "nome -> endereço" (bind / lookup do enunciado)
+// ---------------------------------------------------------------------------
+service NameServer {
+  rpc Registrar (Registro) returns (Vazio);   // bind / rebind
+  rpc Buscar    (Nome)     returns (Endereco); // lookup
+}
+
+message Registro { string nome = 1; string endereco = 2; }   // endereco = "IP:porta"
+message Nome     { string nome = 1; }
+message Endereco { bool encontrado = 1; string endereco = 2; }
+message Vazio    {}
+
+// ---------------------------------------------------------------------------
+// Dados: o que a camada de controle pode pedir ao coordenador do canal "Dados"
+// ---------------------------------------------------------------------------
+service Dados {
+  rpc CriarConta    (PedidoCriarConta)    returns (Resultado);        // escrita (replicada)
+  rpc Transferir    (PedidoTransferencia) returns (Resultado);        // escrita (replicada)
+  rpc BuscarUid     (Nome)                returns (Resultado);        // nome -> UID ("chave PIX")
+  rpc ConferirSenha (PedidoSenha)         returns (Resultado);        // a senha nunca sai do Dados
+  rpc Saldo         (Uid)                 returns (RespostaSaldo);
+  rpc Extrato       (Uid)                 returns (RespostaExtrato);
+  rpc Montante      (Vazio)               returns (RespostaMontante); // auditoria
+}
+
+message PedidoCriarConta    { string nome = 1; string senha = 2; }
+message PedidoTransferencia { string uid_origem = 1; int64 valor_centavos = 2; string uid_destino = 3; }
+message PedidoSenha         { string uid = 1; string senha = 2; }
+message Uid                 { string uid = 1; }
+
+// Resposta genérica: deu certo? por quê não? (e o UID, quando houver)
+message Resultado { bool ok = 1; string mensagem = 2; string uid = 3; }
+
+message RespostaSaldo   { bool ok = 1; int64 saldo_centavos = 2; }
+
+message LinhaExtrato {
+  string quando = 1;          // data e hora (texto)
+  string tipo = 2;            // ABERTURA, ENVIADA, RECEBIDA
+  int64 valor_centavos = 3;
+  string outra_conta = 4;     // UID da outra conta ("" na abertura)
+}
+message RespostaExtrato { bool ok = 1; repeated LinhaExtrato linhas = 2; }   // repeated = lista
+
+message RespostaMontante {
+  int64 soma_centavos = 1;
+  int64 esperado_centavos = 2;   // quantidade de contas x saldo inicial
+  int32 quantidade_contas = 3;
+  int64 versao = 4;
+}

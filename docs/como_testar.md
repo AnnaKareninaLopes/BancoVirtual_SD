@@ -25,7 +25,20 @@ Atualizado a cada passo novo do projeto.
 - **Allow multiple instances** não aparece? **Modify options** → **Allow multiple instances**.
   Sem ele, o IntelliJ fecha a cópia 1 quando você abre a cópia 2.
 
-5. **OK**.
+5. Criar do mesmo jeito (botão **+** → **Application**) a configuração do **NameServer**:
+
+| Campo | Valor |
+|---|---|
+| Name | `NameServer` |
+| Main class | `org.example.nameserver.NameServer` |
+| VM options | `-Djava.net.preferIPv4Stack=true` |
+| Allow multiple instances | ☐ desmarcado (só existe **um** NameServer) |
+
+6. **OK**.
+
+**Antes do 1º build com o `banco.proto`:** desligar a varredura HTTPS do antivírus.
+O Maven precisa baixar o `protoc` e o gerador do gRPC (seção 6, 1ª linha).
+Depois: painel **Maven** → **Lifecycle** → **package** → `BUILD SUCCESS`.
 
 ---
 
@@ -79,6 +92,26 @@ Rode uma nova cópia (▶): ela recebe o estado **da cópia 2**, com tudo.
 
 ---
 
+## 4b. Roteiro de teste do Passo 3 (NameServer + rebind)
+
+Os programas abrem em abas separadas, embaixo (como as cópias).
+
+| # | Onde | Fazer | O que deve aparecer |
+|---|---|---|---|
+| 1 | — | rodar o **NameServer** (▶) | `>> NameServer ouvindo na porta 50050` |
+| 2 | — | rodar a **cópia 1** do ServidorDados | `>> Porta gRPC: IP:porta` e `>> Registrado no NameServer: Dados -> IP:porta` |
+| 3 | aba NameServer | olhar | `registrado: Dados -> IP:porta` (o mesmo da cópia 1) |
+| 4 | — | rodar a **cópia 2** | Estado recebido... A cópia 2 **não** se registra (não é coordenadora) |
+| 5 | cópia 1 | `sair` | a cópia 2 mostra `>> Sou o coordenador do canal Dados.` e `>> Registrado no NameServer...` |
+| 6 | aba NameServer | olhar | `registrado: Dados -> (endereço da cópia 2)   (antes: endereço da cópia 1)` ← **rebind** |
+
+**Extra:** abrir o ServidorDados **antes** do NameServer. Ele avisa `NameServer não respondeu; tento de novo a cada 5 s`
+e, quando o NameServer abre, se registra sozinho.
+
+As funções gRPC do Dados (criar, transferir, saldo...) são testadas no Passo 4, quando o Controle chamar.
+
+---
+
 ## 5. Pelo terminal, sem IntelliJ (Windows ou Linux)
 
 Útil para quem não usa IntelliJ, e é o jeito que vai ser usado no laboratório.
@@ -88,7 +121,12 @@ Rode uma nova cópia (▶): ela recebe o estado **da cópia 2**, com tudo.
    - terminal (precisa do Maven instalado): `mvn package`
 2. Em cada terminal (um por cópia), na pasta do projeto:
    ```
+   java -Djava.net.preferIPv4Stack=true -cp target/banco.jar org.example.nameserver.NameServer
    java -Djava.net.preferIPv4Stack=true -cp target/banco.jar org.example.dados.ServidorDados
+   ```
+   Em **outro computador**, dizer onde está o NameServer (IP do PC onde ele roda):
+   ```
+   java -Djava.net.preferIPv4Stack=true -Dnameserver=192.168.0.10:50050 -cp target/banco.jar org.example.dados.ServidorDados
    ```
 3. Os comandos e o roteiro são os mesmos das seções 3 e 4.
 
@@ -102,5 +140,7 @@ Rode uma nova cópia (▶): ela recebe o estado **da cópia 2**, com tudo.
 | `pom.xml` com `Cannot resolve symbol 'os.detected.classifier'` em vermelho | Só o editor do IntelliJ não conhece esse nome | Ignorar. O build funciona |
 | Cópia 2 abre mas a cópia 1 fecha | Falta **Allow multiple instances** | Seção 1 |
 | As cópias não se veem (`Membros` sempre com 1 nome) | Rede/IPv6/firewall | Conferir a VM option de IPv4; liberar o Java no firewall do Windows; testar com `-Djgroups.bind_addr=127.0.0.1` (só no mesmo PC) |
+| Build: `protoc-gen-grpc-java ... basic_string::_M_construct null` | Gerador do gRPC 1.86.0 trava no Windows | O `pom.xml` já usa o 1.85.0 (`grpc.gerador.version`); não trocar |
+| `NameServer não respondeu` | NameServer fechado ou em outro PC | Abrir o NameServer; em outro PC usar `-Dnameserver=IP:50050` |
 | Erro dizendo que não acha `jgroups-banco.xml` | IntelliJ não reconheceu a pasta `src/main/resources` | Recarregar o Maven (seção 1, passo 2) |
 | `Estado recebido` não aparece na cópia 2 | Normal se a cópia 2 for a **primeira** a abrir | A cópia que já tem as contas tem que estar aberta antes |
