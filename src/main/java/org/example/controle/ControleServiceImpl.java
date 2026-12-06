@@ -34,7 +34,7 @@ public class ControleServiceImpl extends ControleGrpc.ControleImplBase {
     @Override public void extrato(Token p, StreamObserver<RespostaExtrato> r)                { responder(r, () -> servidor.extrato(p.getToken())); }
     @Override public void montante(Vazio p, StreamObserver<RespostaMontante> r)              { responder(r, servidor::montante); }
     @Override public void transferir(PedidoTransferenciaCliente p, StreamObserver<Resultado> r) {
-        responder(r, () -> servidor.transferir(p.getToken(), p.getUidDestino(), p.getValorCentavos()));
+        responder(r, () -> servidor.transferir(p.getToken(), p.getUidDestino(), p.getValorCentavos(), p.getIdPedido()));
     }
 
     // Executa a operação e devolve o resultado. Se algo der errado lá dentro (ex.: o Dados não responde),

@@ -422,3 +422,28 @@ disso no teste em 2 computadores.
   Ana→Bia $600, Ana→Caio $600, Bia→Ana $100. Cada uma rodou numa réplica **diferente**; as respostas chegaram
   em 3 s, 6 s e 9 s (uma esperando a outra pela trava); Ana→Caio foi recusada por saldo insuficiente
   (sobravam $400); montante $3000 OK; saldo final da Ana $500.
+
+---
+
+## 17. Número do pedido (idempotência) + réplica que cai no meio (06/dez)
+- **Problema (citado pelo professor):** o mesmo pedido de transferência chegar **duas vezes**. Ex.: a transferência
+  foi feita, mas a resposta se perdeu (rede, servidor caiu) e quem pediu **reenvia**; ou clique duplo.
+  Sem cuidado, o dinheiro sairia duas vezes.
+- **Solução:** cada transferência leva um **número único** (`id_pedido`, um UUID) gerado por quem pede
+  (o Cliente; sem Cliente, o Controle gera). Reenviar = mandar com o **mesmo** número.
+  - O **Dados** guarda os números já executados (`pedidosFeitos`), em todas as réplicas, e manda junto no getState
+    (e, no passo 7, no disco). Se chega um número já feito, ele **não executa de novo** e responde "ok".
+  - O **Controle**, depois de travar e **antes** de conferir o saldo, pergunta ao Dados `PedidoJaFeito`.
+    Precisa ser antes do saldo: senão o reenvio de uma transferência que deu certo responderia
+    "saldo insuficiente" (o dinheiro já saiu). Responde "Pedido repetido: já tinha sido feita".
+  - Só as transferências **feitas** são guardadas; uma recusada (sem saldo) pode ser tentada de novo.
+- **Réplica do Controle cai no meio:** se a réplica que recebeu o repasse cai, o coordenador recebe
+  `SuspectedException` e executa **ele mesmo, com o mesmo número**. Se ela tinha chegado a transferir, o Dados
+  reconhece o número e não repete. A trava que a réplica morta segurava é liberada pelo `CENTRAL_LOCK2`
+  quando ela sai da view.
+- **Teclado do Controle:** `repetir` reenvia a última transferência com o mesmo número (para demonstrar).
+- **Teste (06/dez):** NameServer + Dados + 2 Controles (demora 6 s).
+  - pedido-X: 1ª vez OK; reenvio pelo Controle → "Pedido repetido"; reenvio direto no Dados → ignorado;
+    saldo da Ana $700 (saiu só uma vez).
+  - pedido-Y repassado à cópia 2, que foi **derrubada** segurando as travas: o coordenador percebeu, executou
+    o mesmo pedido, saldo $400 (saiu uma vez), montante $2000 OK.

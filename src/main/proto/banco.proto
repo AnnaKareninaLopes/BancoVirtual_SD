@@ -31,10 +31,14 @@ service Dados {
   rpc Saldo         (Uid)                 returns (RespostaSaldo);
   rpc Extrato       (Uid)                 returns (RespostaExtrato);
   rpc Montante      (Vazio)               returns (RespostaMontante); // auditoria
+  rpc PedidoJaFeito (IdPedido)            returns (Resultado);        // esse número de pedido já foi executado?
 }
 
 message PedidoCriarConta    { string nome = 1; string senha = 2; }
-message PedidoTransferencia { string uid_origem = 1; int64 valor_centavos = 2; string uid_destino = 3; }
+// id_pedido: número único da transferência, gerado por quem pediu. Se o MESMO pedido chegar de novo
+// (reenvio depois de uma falha, clique duplo), ele não é executado outra vez (idempotência).
+message PedidoTransferencia { string uid_origem = 1; int64 valor_centavos = 2; string uid_destino = 3; string id_pedido = 4; }
+message IdPedido            { string id_pedido = 1; }
 message PedidoSenha         { string uid = 1; string senha = 2; }
 message Uid                 { string uid = 1; }
 
@@ -76,4 +80,4 @@ service Controle {
 message PedidoLogin   { string identificador = 1; string senha = 2; }   // identificador = UID ou nome
 message RespostaLogin { bool ok = 1; string mensagem = 2; string token = 3; string uid = 4; string nome = 5; }
 message Token         { string token = 1; }
-message PedidoTransferenciaCliente { string token = 1; string uid_destino = 2; int64 valor_centavos = 3; }
+message PedidoTransferenciaCliente { string token = 1; string uid_destino = 2; int64 valor_centavos = 3; string id_pedido = 4; }

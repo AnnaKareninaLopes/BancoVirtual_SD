@@ -7,6 +7,7 @@ import io.grpc.StatusRuntimeException;
 import org.example.comum.NomesRpc;
 import org.example.comum.RegistroNoNameServer;
 import org.example.grpc.DadosGrpc;
+import org.example.grpc.IdPedido;
 import org.example.grpc.LinhaExtrato;
 import org.example.grpc.Nome;
 import org.example.grpc.PedidoCriarConta;
@@ -32,6 +33,7 @@ import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +62,7 @@ public class ServidorControle implements Receiver {
 
     private String tokenTeclado;           // sessão dos comandos de teste digitados nesta réplica
     private int contadorTransferencias = 0;   // rodízio do balanceamento (só o coordenador usa)
+    private Object[] ultimaTransferencia;     // teclado: {idPedido, uidOrigem, uidDestino, valor, nomeDestino}
 
     public static void main(String[] args) throws Exception {
         new ServidorControle().iniciar();
@@ -170,9 +173,11 @@ public class ServidorControle implements Receiver {
     // Pedido de transferência que chega pelo gRPC (do Gateway) ao COORDENADOR.
     // Balanceamento (DICA do enunciado): o coordenador sorteia, em rodízio, uma réplica do Controle para
     // executar; espera o resultado e ELE MESMO responde ao cliente.
-    public Resultado transferir(String token, String uidDestino, long valor) throws Exception {
+    // idPedido: número único do pedido (vem do cliente). Se vier vazio, criamos um aqui.
+    public Resultado transferir(String token, String uidDestino, long valor, String idPedido) throws Exception {
         String uidOrigem = uidDaSessao(token);
         if (uidOrigem == null) return falha("Sessão inválida: faça login.");
+        String id = (idPedido == null || idPedido.isBlank()) ? UUID.randomUUID().toString() : idPedido;
 
         List<Address> membros = canal.getView().getMembers();
         Address escolhido;
@@ -183,28 +188,45 @@ public class ServidorControle implements Receiver {
         }
         if (escolhido.equals(canal.getAddress())) {
             System.out.println("[balanceamento] transferência #" + numero + " executada aqui mesmo (coordenador)");
-            return resultado(executarTransferencia(uidOrigem, uidDestino, valor));
+            return executarTransferencia(id, uidOrigem, uidDestino, valor).comoResultado();
         }
         System.out.println("[balanceamento] transferência #" + numero + " repassada para " + escolhido);
-        // OOB = "fora da fila": a réplica escolhida pode ficar esperando uma trava, e quem concede a trava
-        // é o coordenador, pelo mesmo canal. Fora da fila, o pedido não bloqueia a chegada da "trava concedida".
-        String erro = despachante.callRemoteMethod(escolhido, "executarTransferencia",
-                new Object[]  { uidOrigem, uidDestino, valor },
-                new Class<?>[]{ String.class, String.class, long.class },
-                RequestOptions.SYNC().timeout((ESPERA_TRAVA_SEGUNDOS * 2 + DEMORA_SEGUNDOS + 15) * 1000L)
-                              .flags(Message.Flag.OOB));
-        return resultado(erro);
+        try {
+            // OOB = "fora da fila": a réplica escolhida pode ficar esperando uma trava, e quem concede a trava
+            // é o coordenador, pelo mesmo canal. Fora da fila, o pedido não bloqueia a chegada da "trava concedida".
+            Desfecho d = despachante.callRemoteMethod(escolhido, "executarTransferencia",
+                    new Object[]  { id, uidOrigem, uidDestino, valor },
+                    new Class<?>[]{ String.class, String.class, String.class, long.class },
+                    RequestOptions.SYNC().timeout((ESPERA_TRAVA_SEGUNDOS * 2 + DEMORA_SEGUNDOS + 15) * 1000L)
+                                  .flags(Message.Flag.OOB));
+            return d.comoResultado();
+        } catch (Exception replicaFalhou) {
+            // A réplica escolhida caiu (ou não respondeu). Talvez ela tenha chegado a transferir, talvez não.
+            // Executamos aqui com o MESMO número: se já tinha sido feita, o Dados reconhece e não repete.
+            System.out.println("[balanceamento] " + escolhido + " não respondeu (" + replicaFalhou.getClass().getSimpleName()
+                    + "); executo aqui o mesmo pedido " + id);
+            return executarTransferencia(id, uidOrigem, uidDestino, valor).comoResultado();
+        }
+    }
+
+    // Resultado de uma transferência (ok + mensagem). Serializable: viaja de volta pelo RpcDispatcher.
+    public record Desfecho(boolean ok, String mensagem) implements Serializable {
+        static Desfecho erro(String motivo) { return new Desfecho(false, motivo); }
+        Resultado comoResultado() {
+            return Resultado.newBuilder().setOk(ok).setMensagem(mensagem == null ? "" : mensagem).build();
+        }
     }
 
     // realizaTransferencia: roda na réplica escolhida (ou no teclado de qualquer réplica).
-    // Trava as DUAS contas (sempre na ordem do UID), confere o saldo, pede ao Dados, destrava.
-    // Devolve null se deu certo, ou o motivo. É public porque o coordenador chama pelo RpcDispatcher.
-    public String executarTransferencia(String uidOrigem, String uidDestino, long valor) throws InterruptedException {
-        if (uidOrigem.equals(uidDestino)) return "Não é possível transferir para a própria conta.";
-        if (valor <= 0)                   return "Valor inválido.";
+    // Trava as DUAS contas (sempre na ordem do UID), confere se o pedido é repetido, confere o saldo,
+    // pede ao Dados, destrava. É public porque o coordenador chama pelo RpcDispatcher.
+    public Desfecho executarTransferencia(String idPedido, String uidOrigem, String uidDestino, long valor)
+            throws InterruptedException {
+        if (uidOrigem.equals(uidDestino)) return Desfecho.erro("Não é possível transferir para a própria conta.");
+        if (valor <= 0)                   return Desfecho.erro("Valor inválido.");
         RespostaSaldo contaO = chamarDados(d -> d.saldo(Uid.newBuilder().setUid(uidOrigem).build()));
         RespostaSaldo contaD = chamarDados(d -> d.saldo(Uid.newBuilder().setUid(uidDestino).build()));
-        if (!contaO.getOk() || !contaD.getOk()) return "Conta não encontrada.";
+        if (!contaO.getOk() || !contaD.getOk()) return Desfecho.erro("Conta não encontrada.");
         String quem = contaO.getNome() + " -> " + contaD.getNome() + " (" + formatar(valor) + ")";
 
         // Ordem fixa (menor UID primeiro): duas transferências cruzadas (Ana->Bia e Bia->Ana)
@@ -216,9 +238,9 @@ public class ServidorControle implements Receiver {
                                       : contaD.getNome() + " e " + contaO.getNome();
 
         System.out.println("[lock] " + quem + ": esperando travas de " + nomes + "...");
-        if (!trava1.tryLock(ESPERA_TRAVA_SEGUNDOS, TimeUnit.SECONDS)) return "Conta ocupada; tente de novo.";
+        if (!trava1.tryLock(ESPERA_TRAVA_SEGUNDOS, TimeUnit.SECONDS)) return Desfecho.erro("Conta ocupada; tente de novo.");
         try {
-            if (!trava2.tryLock(ESPERA_TRAVA_SEGUNDOS, TimeUnit.SECONDS)) return "Conta ocupada; tente de novo.";
+            if (!trava2.tryLock(ESPERA_TRAVA_SEGUNDOS, TimeUnit.SECONDS)) return Desfecho.erro("Conta ocupada; tente de novo.");
             try {
                 // --- seção crítica: só um servidor por vez chega aqui com estas duas contas ---
                 System.out.println("[lock] " + quem + ": travei " + nomes);
@@ -226,11 +248,18 @@ public class ServidorControle implements Receiver {
                     System.out.println("[lock] (demora de " + DEMORA_SEGUNDOS + " s para a demonstração)");
                     Thread.sleep(DEMORA_SEGUNDOS * 1000);
                 }
+                // 1º: esse pedido já foi feito? (reenvio). Tem que ser ANTES do saldo: senão o reenvio de uma
+                // transferência que deu certo poderia responder "saldo insuficiente" (o dinheiro já saiu).
+                Resultado jaFeito = chamarDados(d -> d.pedidoJaFeito(IdPedido.newBuilder().setIdPedido(idPedido).build()));
+                if (jaFeito.getOk()) {
+                    System.out.println("[pedido repetido] " + quem + ": pedido " + idPedido + " já tinha sido feito; não repito.");
+                    return new Desfecho(true, "Pedido repetido: essa transferência já tinha sido feita (não foi feita de novo).");
+                }
                 RespostaSaldo saldo = chamarDados(d -> d.saldo(Uid.newBuilder().setUid(uidOrigem).build()));
-                if (saldo.getSaldoCentavos() < valor) return "Saldo insuficiente.";
-                Resultado r = chamarDados(d -> d.transferir(PedidoTransferencia.newBuilder()
+                if (saldo.getSaldoCentavos() < valor) return Desfecho.erro("Saldo insuficiente.");
+                Resultado r = chamarDados(d -> d.transferir(PedidoTransferencia.newBuilder().setIdPedido(idPedido)
                         .setUidOrigem(uidOrigem).setValorCentavos(valor).setUidDestino(uidDestino).build()));
-                return r.getOk() ? null : r.getMensagem();
+                return r.getOk() ? new Desfecho(true, "") : Desfecho.erro(r.getMensagem());
             } finally {
                 trava2.unlock();   // finally: destrava SEMPRE, mesmo se der erro no meio
             }
@@ -251,8 +280,7 @@ public class ServidorControle implements Receiver {
     public synchronized void aplicarLogout(String token)             { sessoes.remove(token); }
     private synchronized String uidDaSessao(String token)            { return sessoes.get(token); }
 
-    private static Resultado resultado(String erro) { return erro == null ? ok() : falha(erro); }
-    private static Resultado ok()                 { return Resultado.newBuilder().setOk(true).build(); }
+    private static Resultado ok()                { return Resultado.newBuilder().setOk(true).build(); }
     private static Resultado falha(String motivo) { return Resultado.newBuilder().setOk(false).setMensagem(motivo).build(); }
 
     // =====================================================================
@@ -262,6 +290,7 @@ public class ServidorControle implements Receiver {
         Scanner teclado = new Scanner(System.in);
         System.out.println("Comandos: abrir <nome> <senha> | login <nome ou UID> <senha> | logout | saldo | extrato");
         System.out.println("          buscar <nome> | transferir <nomeDestino> <reais> | montante");
+        System.out.println("          repetir (reenvia a última transferência com o MESMO número de pedido)");
         System.out.println("          travar <nome> <segundos> (segura a trava da conta, para testar o lock) | sair");
         while (true) {
             String[] p = teclado.nextLine().trim().split(" ");
@@ -274,6 +303,7 @@ public class ServidorControle implements Receiver {
                     case "extrato"    -> comandoExtrato();
                     case "buscar"     -> mostrar(buscarPorNome(p[1]));
                     case "transferir" -> comandoTransferir(p[1], Long.parseLong(p[2]) * 100);
+                    case "repetir"    -> comandoRepetir();
                     case "montante"   -> comandoMontante();
                     case "travar"     -> comandoTravar(p[1], Integer.parseInt(p[2]));
                     case "sair"       -> { return; }
@@ -313,8 +343,21 @@ public class ServidorControle implements Receiver {
         String uidOrigem = uidDaSessao(tokenTeclado);
         if (uidOrigem == null) { System.out.println("Faça login primeiro."); return; }
         // Pelo teclado, a transferência roda NESTA réplica (sem balanceamento), para testar o lock entre réplicas.
-        String erro = executarTransferencia(uidOrigem, destino.getUid(), valor);
-        System.out.println(erro == null ? "Transferido " + formatar(valor) + " para " + nomeDestino : erro);
+        ultimaTransferencia = new Object[]{ UUID.randomUUID().toString(), uidOrigem, destino.getUid(), valor, nomeDestino };
+        comandoRepetir();
+    }
+
+    // Executa a última transferência do teclado. Na 1ª vez é o pedido normal; nas seguintes é um REENVIO
+    // (mesmo número), como se a resposta tivesse se perdido: não pode transferir de novo.
+    private void comandoRepetir() throws InterruptedException {
+        if (ultimaTransferencia == null) { System.out.println("Nenhuma transferência para repetir."); return; }
+        String id = (String) ultimaTransferencia[0];
+        long valor = (Long) ultimaTransferencia[3];
+        System.out.println("Pedido nº " + id);
+        Desfecho d = executarTransferencia(id, (String) ultimaTransferencia[1], (String) ultimaTransferencia[2], valor);
+        if (!d.ok())                     System.out.println(d.mensagem());
+        else if (d.mensagem().isEmpty()) System.out.println("Transferido " + formatar(valor) + " para " + ultimaTransferencia[4]);
+        else                             System.out.println("OK. " + d.mensagem());
     }
 
     private void comandoMontante() {

@@ -3,6 +3,7 @@ package org.example.dados;
 import io.grpc.stub.StreamObserver;
 import org.example.comum.Transacao;
 import org.example.grpc.DadosGrpc;
+import org.example.grpc.IdPedido;
 import org.example.grpc.LinhaExtrato;
 import org.example.grpc.Nome;
 import org.example.grpc.PedidoCriarConta;
@@ -44,7 +45,8 @@ public class DadosServiceImpl extends DadosGrpc.DadosImplBase {
     public void transferir(PedidoTransferencia pedido, StreamObserver<Resultado> resposta) {
         Resultado.Builder r = Resultado.newBuilder();
         try {
-            String erro = servidor.transferir(pedido.getUidOrigem(), pedido.getValorCentavos(), pedido.getUidDestino());
+            String erro = servidor.transferir(pedido.getIdPedido(),
+                    pedido.getUidOrigem(), pedido.getValorCentavos(), pedido.getUidDestino());
             if (erro == null) r.setOk(true);
             else              r.setOk(false).setMensagem(erro);
         } catch (Exception e) {
@@ -93,6 +95,11 @@ public class DadosServiceImpl extends DadosGrpc.DadosImplBase {
     @Override
     public void montante(Vazio pedido, StreamObserver<RespostaMontante> resposta) {
         enviar(resposta, servidor.montante());
+    }
+
+    @Override
+    public void pedidoJaFeito(IdPedido pedido, StreamObserver<Resultado> resposta) {
+        enviar(resposta, Resultado.newBuilder().setOk(servidor.pedidoJaFeito(pedido.getIdPedido())).build());
     }
 
     // No gRPC a resposta vai por um "observador": entrega o valor (onNext) e avisa que acabou (onCompleted).

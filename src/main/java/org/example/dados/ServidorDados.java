@@ -20,9 +20,11 @@ import java.io.OutputStream;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.Set;
 import java.util.UUID;
 
 public class ServidorDados implements Receiver {
@@ -31,6 +33,8 @@ public class ServidorDados implements Receiver {
     private RpcDispatcher despachante;                            // chama métodos em TODAS as réplicas
     private final Map<String, Conta> contas = new HashMap<>();   // UID -> Conta
     private long versao = 0;   // quantas escritas esta réplica já aplicou (igual em todas, graças à ordem total)
+    // Números das transferências já feitas: se o mesmo pedido chegar de novo, não é executado outra vez.
+    private final Set<String> pedidosFeitos = new HashSet<>();
 
     private Server servidorGrpc;            // a "porta" gRPC desta réplica (o Controle chama por aqui)
     private RegistroNoNameServer registro;  // coordenador se registra como "Dados" (e rebind quando muda)
@@ -102,7 +106,8 @@ public class ServidorDados implements Receiver {
     }
 
     private void comandoTransferir(String nomeOrigem, long valor, String nomeDestino) throws Exception {
-        String erro = transferir(buscarUidPorNome(nomeOrigem), valor, buscarUidPorNome(nomeDestino));
+        String erro = transferir(UUID.randomUUID().toString(),   // pedido novo: número novo
+                buscarUidPorNome(nomeOrigem), valor, buscarUidPorNome(nomeDestino));
         System.out.println(erro == null ? "Transferido " + formatar(valor) + " de " + nomeOrigem + " para " + nomeDestino
                                         : erro);
     }
@@ -133,14 +138,15 @@ public class ServidorDados implements Receiver {
         return ok ? uid : null;
     }
 
-    // Devolve null se deu certo, ou o motivo de não ter dado.
-    public String transferir(String uidOrigem, long valor, String uidDestino) throws Exception {
+    // Devolve null se deu certo (ou se esse pedido já tinha sido feito antes), ou o motivo de não ter dado.
+    public String transferir(String idPedido, String uidOrigem, long valor, String uidDestino) throws Exception {
+        if (idPedido == null || idPedido.isBlank())  idPedido = UUID.randomUUID().toString();
         if (uidOrigem == null || uidDestino == null) return "Conta não encontrada.";
         if (uidOrigem.equals(uidDestino))            return "Origem e destino iguais.";
         if (valor <= 0)                              return "Valor inválido.";
         boolean ok = replicar("aplicarTransferencia",
-                new Object[]  { uidOrigem, valor, uidDestino, LocalDateTime.now() },
-                new Class<?>[]{ String.class, long.class, String.class, LocalDateTime.class });
+                new Object[]  { idPedido, uidOrigem, valor, uidDestino, LocalDateTime.now() },
+                new Class<?>[]{ String.class, String.class, long.class, String.class, LocalDateTime.class });
         return ok ? null : "Saldo insuficiente.";
     }
 
@@ -161,13 +167,18 @@ public class ServidorDados implements Receiver {
         return true;
     }
 
-    public synchronized boolean aplicarTransferencia(String uidOrigem, long valor, String uidDestino,
-                                                     LocalDateTime quando) {
+    public synchronized boolean aplicarTransferencia(String idPedido, String uidOrigem, long valor,
+                                                     String uidDestino, LocalDateTime quando) {
+        if (pedidosFeitos.contains(idPedido)) {         // reenvio do MESMO pedido: já foi feito, não faz de novo
+            System.out.println("[pedido repetido] " + idPedido + " já foi executado; ignorado.");
+            return true;                                // a resposta é a mesma da 1ª vez: "deu certo"
+        }
         Conta origem = contas.get(uidOrigem);
         Conta destino = contas.get(uidDestino);
         if (origem == null || destino == null) return false;
         if (!origem.debitar(valor, uidDestino, quando)) return false;   // sem saldo: todas recusam
         destino.creditar(valor, uidOrigem, quando);
+        pedidosFeitos.add(idPedido);                    // só guarda as que FORAM feitas
         versao++;
         return true;
     }
@@ -188,6 +199,10 @@ public class ServidorDados implements Receiver {
     public synchronized Long saldo(String uid) {           // null = conta não existe
         Conta c = contas.get(uid);
         return c == null ? null : c.getSaldoCentavos();
+    }
+
+    public synchronized boolean pedidoJaFeito(String idPedido) {
+        return pedidosFeitos.contains(idPedido);
     }
 
     public synchronized String nomeDaConta(String uid) {   // null = conta não existe
@@ -234,6 +249,7 @@ public class ServidorDados implements Receiver {
     public synchronized void getState(OutputStream saida) throws Exception {
         ObjectOutputStream out = new ObjectOutputStream(saida);
         out.writeObject(new HashMap<>(contas));
+        out.writeObject(new HashSet<>(pedidosFeitos));
         out.writeLong(versao);
         out.flush();
     }
@@ -244,10 +260,13 @@ public class ServidorDados implements Receiver {
     public void setState(InputStream entrada) throws Exception {
         ObjectInputStream in = new ObjectInputStream(entrada);
         Map<String, Conta> recebidas = (Map<String, Conta>) in.readObject();
+        Set<String> pedidosRecebidos = (Set<String>) in.readObject();
         long versaoRecebida = in.readLong();
         synchronized (this) {
             contas.clear();
             contas.putAll(recebidas);
+            pedidosFeitos.clear();
+            pedidosFeitos.addAll(pedidosRecebidos);
             versao = versaoRecebida;
         }
         System.out.println(">> Estado recebido: " + contas.size() + " conta(s), versão " + versao);

@@ -160,6 +160,32 @@ Para ver isso acontecer: `travar Ana 40` no passo 7.
 
 ---
 
+## 4d. Pedido repetido (número do pedido) e réplica que cai
+
+Mesma ordem do 4c (NameServer → Dados → Controle), com as contas Ana e Bia criadas.
+
+| # | Onde | Digitar | O que deve aparecer |
+|---|---|---|---|
+| 1 | Controle 1 | `login Ana 1` e `transferir Bia 100` | `Pedido nº ...` e `Transferido $100,00 para Bia` |
+| 2 | Controle 1 | `repetir` | **mesmo** `Pedido nº`, e `OK. Pedido repetido: essa transferência já tinha sido feita (não foi feita de novo).` |
+| 3 | Controle 1 | `saldo` | `$900,00` ← saiu **uma** vez só |
+| 4 | Controle 1 | `transferir Bia 100` | `Pedido nº` **diferente**: é um pedido novo, então transfere (`$800,00`) |
+
+**Cópia do Controle cai no meio: SÓ DEPOIS DO PASSO 6 (precisa do Cliente).**
+Pelo teclado do Controle a transferência roda na própria cópia; o repasse para outra cópia só acontece
+com pedidos que chegam do Cliente. Quando o Cliente existir:
+
+1. VM options do ServidorControle: acrescentar `-Dbanco.demora=8` (câmera lenta de 8 s).
+2. Abrir NameServer, Dados, Controle 1, Controle 2, Gateway e Cliente.
+3. No Cliente, fazer uma transferência.
+4. Olhar o **Controle 2**: se apareceu `[lock] ... travei`, ele está no meio da transferência.
+   **Fechar o Controle 2 (■) durante os 8 s.**
+   (Se o `travei` apareceu no Controle 1, faça outra transferência: o rodízio alterna.)
+5. Controle 1 mostra `[balanceamento] ... não respondeu ...; executo aqui o mesmo pedido`.
+6. O Cliente recebe "Transferido" e o saldo caiu **uma** vez só.
+
+---
+
 ## 5. Pelo terminal, sem IntelliJ (Windows ou Linux)
 
 Útil para quem não usa IntelliJ, e é o jeito que vai ser usado no laboratório.
