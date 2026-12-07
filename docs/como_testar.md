@@ -18,7 +18,7 @@ Atualizado a cada passo novo do projeto.
 |---|---|
 | Name | `ServidorDados` |
 | Main class | `org.example.dados.ServidorDados` |
-| VM options | `-Djava.net.preferIPv4Stack=true` |
+| VM options | `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` |
 | Allow multiple instances | ☑ marcado |
 
 - **VM options** não aparece? Clicar em **Modify options** → **Add VM options**.
@@ -31,7 +31,7 @@ Atualizado a cada passo novo do projeto.
 |---|---|
 | Name | `NameServer` |
 | Main class | `org.example.nameserver.NameServer` |
-| VM options | `-Djava.net.preferIPv4Stack=true` |
+| VM options | `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` |
 | Allow multiple instances | ☐ desmarcado (só existe **um** NameServer) |
 
 6. Do mesmo jeito, a configuração do **ServidorControle**:
@@ -40,7 +40,7 @@ Atualizado a cada passo novo do projeto.
 |---|---|
 | Name | `ServidorControle` |
 | Main class | `org.example.controle.ServidorControle` |
-| VM options | `-Djava.net.preferIPv4Stack=true` |
+| VM options | `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` |
 | Allow multiple instances | ☑ marcado |
 
 7. Do mesmo jeito, a configuração do **Gateway**:
@@ -49,7 +49,7 @@ Atualizado a cada passo novo do projeto.
 |---|---|
 | Name | `Gateway` |
 | Main class | `org.example.gateway.Gateway` |
-| VM options | `-Djava.net.preferIPv4Stack=true` |
+| VM options | `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` |
 | Allow multiple instances | ☐ desmarcado (só existe **um** Gateway) |
 
 E a do **Cliente**:
@@ -58,13 +58,16 @@ E a do **Cliente**:
 |---|---|
 | Name | `Cliente` |
 | Main class | `org.example.cliente.ClienteCLI` |
-| VM options | `-Djava.net.preferIPv4Stack=true` |
+| VM options | `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` |
 | Allow multiple instances | ☑ marcado (uma aba por pessoa usando o banco) |
 
 Atalho: abrir o arquivo `.java` e clicar no **▶ verde** ao lado do `main` cria a configuração sozinho;
 depois é só acrescentar a VM option e o *Allow multiple instances* em **Edit Configurations**.
 
 8. **OK**.
+
+Por que `--sun-misc-unsafe-memory-access=allow`: as bibliotecas do gRPC (protobuf) usam uma função antiga do Java
+que o Java 25 avisa que vai sumir. Sem essa opção aparecem 4 linhas de `WARNING` no meio da tela. Não é erro, só polui.
 
 **Antes do 1º build com o `banco.proto`:** desligar a varredura HTTPS do antivírus.
 O Maven precisa baixar o `protoc` e o gerador do gRPC (seção 6, 1ª linha).
@@ -242,15 +245,17 @@ normalmente, a Ana continua logada, e o dinheiro saiu **uma** vez (conferir no e
 
 1. Gerar o `banco.jar` (sempre que o código mudar):
    - IntelliJ: painel **Maven** → **Lifecycle** → dois cliques em **package**; ou
-   - terminal (precisa do Maven instalado): `mvn package`
+   - terminal (precisa do JDK 25 e do Maven instalados): `mvn package`
+   - VS Code / Eclipse: abrir a pasta pelo `pom.xml` e rodar o *package* do Maven pela IDE.
+   Quem só vai **rodar** (não mexe no código) não precisa de Maven: basta o `banco.jar` pronto e um Java 25.
 2. Em cada terminal (um por cópia), na pasta do projeto:
    ```
-   java -Djava.net.preferIPv4Stack=true -cp target/banco.jar org.example.nameserver.NameServer
-   java -Djava.net.preferIPv4Stack=true -cp target/banco.jar org.example.dados.ServidorDados
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow -cp target/banco.jar org.example.nameserver.NameServer
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow -cp target/banco.jar org.example.dados.ServidorDados
    ```
    Em **outro computador**, dizer onde está o NameServer (IP do PC onde ele roda):
    ```
-   java -Djava.net.preferIPv4Stack=true -Dnameserver=192.168.0.10:50050 -cp target/banco.jar org.example.dados.ServidorDados
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow -Dnameserver=192.168.0.10:50050 -cp target/banco.jar org.example.dados.ServidorDados
    ```
 3. Os comandos e o roteiro são os mesmos das seções 3 e 4.
 
@@ -262,6 +267,7 @@ normalmente, a Ana continua logada, e o dinheiro saiu **uma** vez (conferir no e
 |---|---|---|
 | Maven: `could not be resolved` / `PKIX path building failed` | Antivírus (ex.: Avast) com varredura HTTPS | Desligar a varredura HTTPS do antivírus, apagar a pasta da biblioteca que falhou em `~/.m2/repository` (ela guarda a falha num `.lastUpdated`), recarregar o Maven. Detalhes: `historico-do-projeto.md`, seção 11 |
 | `pom.xml` com `Cannot resolve symbol 'os.detected.classifier'` em vermelho | Só o editor do IntelliJ não conhece esse nome | Ignorar. O build funciona |
+| `WARNING: sun.misc.Unsafe::arrayBaseOffset has been called...` | Falta a VM option `--sun-misc-unsafe-memory-access=allow` | Seção 1 (não é erro, só aviso) |
 | Cópia 2 abre mas a cópia 1 fecha | Falta **Allow multiple instances** | Seção 1 |
 | As cópias não se veem (`Membros` sempre com 1 nome) | Rede/IPv6/firewall | Conferir a VM option de IPv4; liberar o Java no firewall do Windows; testar com `-Djgroups.bind_addr=127.0.0.1` (só no mesmo PC) |
 | Build: `protoc-gen-grpc-java ... basic_string::_M_construct null` | Gerador do gRPC 1.86.0 trava no Windows | O `pom.xml` já usa o 1.85.0 (`grpc.gerador.version`); não trocar |

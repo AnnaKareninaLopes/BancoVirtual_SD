@@ -131,6 +131,6 @@ BancoVirtual_SD/
 ## Como rodar (por enquanto)
 
 - Abrir o projeto no IntelliJ (ou outra IDE com Maven) e esperar o Maven baixar as dependências.
-- Na configuração de execução, usar **VM options** `-Djava.net.preferIPv4Stack=true`
+- Na configuração de execução, usar **VM options** `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow`
   e marcar **Allow multiple instances** para rodar várias cópias.
 - Detalhes em `docs/historico-do-projeto.md`, seção 4.
