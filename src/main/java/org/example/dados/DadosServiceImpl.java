@@ -82,11 +82,14 @@ public class DadosServiceImpl extends DadosGrpc.DadosImplBase {
         RespostaExtrato.Builder r = RespostaExtrato.newBuilder().setOk(extrato != null);
         if (extrato != null) {
             for (Transacao t : extrato) {
+                String outra = t.outraConta() == null ? "" : t.outraConta();
+                String nomeOutra = outra.isEmpty() ? null : servidor.nomeDaConta(outra);
                 r.addLinhas(LinhaExtrato.newBuilder()
                         .setQuando(t.quando().toString())
                         .setTipo(t.tipo())
                         .setValorCentavos(t.valorCentavos())
-                        .setOutraConta(t.outraConta() == null ? "" : t.outraConta()));
+                        .setOutraConta(outra)
+                        .setOutraContaNome(nomeOutra == null ? "" : nomeOutra));
             }
         }
         enviar(resposta, r.build());

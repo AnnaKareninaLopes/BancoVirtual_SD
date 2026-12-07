@@ -121,7 +121,7 @@ BancoVirtual_SD/
 | 3 | gRPC + NameServer | `banco.proto`, `NameServer`, `DadosServiceImpl`, `NomesRpc`, `pom.xml` | feito (06/dez) |
 | 4 | Camada de controle (sessões, regras, lock) | `ServidorControle`, `ControleServiceImpl` | feito (06/dez) |
 | 5 | Gateway | `Gateway` | feito (06/dez) |
-| 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | a fazer |
+| 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | feito (06/dez) |
 | 7 | Disco + religar com quórum | `Disco`, ajustes no `ServidorDados` | a fazer |
 | 8 | Entregáveis | XML justificado, `banco.sh`, `LEIAME.txt`, relatório | a fazer |
 | 9 | Extras, se der tempo | `Senha` (hash), `SYM_ENCRYPT` no XML, TLS no gRPC, GUI | opcional |

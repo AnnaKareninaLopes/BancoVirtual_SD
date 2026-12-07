@@ -52,6 +52,7 @@ message LinhaExtrato {
   string tipo = 2;            // ABERTURA, ENVIADA, RECEBIDA
   int64 valor_centavos = 3;
   string outra_conta = 4;     // UID da outra conta ("" na abertura)
+  string outra_conta_nome = 5; // nome da outra conta, para o extrato ficar legível
 }
 message RespostaExtrato { bool ok = 1; repeated LinhaExtrato linhas = 2; }   // repeated = lista
 

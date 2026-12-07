@@ -52,6 +52,15 @@ Atualizado a cada passo novo do projeto.
 | VM options | `-Djava.net.preferIPv4Stack=true` |
 | Allow multiple instances | ☐ desmarcado (só existe **um** Gateway) |
 
+E a do **Cliente**:
+
+| Campo | Valor |
+|---|---|
+| Name | `Cliente` |
+| Main class | `org.example.cliente.ClienteCLI` |
+| VM options | `-Djava.net.preferIPv4Stack=true` |
+| Allow multiple instances | ☑ marcado (uma aba por pessoa usando o banco) |
+
 Atalho: abrir o arquivo `.java` e clicar no **▶ verde** ao lado do `main` cria a configuração sozinho;
 depois é só acrescentar a VM option e o *Allow multiple instances* em **Edit Configurations**.
 
@@ -180,7 +189,7 @@ Mesma ordem do 4c (NameServer → Dados → Controle), com as contas Ana e Bia c
 | 3 | Controle 1 | `saldo` | `$900,00` ← saiu **uma** vez só |
 | 4 | Controle 1 | `transferir Bia 100` | `Pedido nº` **diferente**: é um pedido novo, então transfere (`$800,00`) |
 
-**Cópia do Controle cai no meio: SÓ DEPOIS DO PASSO 6 (precisa do Cliente).**
+**Cópia do Controle cai no meio (precisa do Cliente: ver também a seção 4e).**
 Pelo teclado do Controle a transferência roda na própria cópia; o repasse para outra cópia só acontece
 com pedidos que chegam do Cliente. Quando o Cliente existir:
 
@@ -192,6 +201,38 @@ com pedidos que chegam do Cliente. Quando o Cliente existir:
    (Se o `travei` apareceu no Controle 1, faça outra transferência: o rodízio alterna.)
 5. Controle 1 mostra `[balanceamento] ... não respondeu ...; executo aqui o mesmo pedido`.
 6. O Cliente recebe "Transferido" e o saldo caiu **uma** vez só.
+
+---
+
+## 4e. Banco completo, pelo Cliente (passos 5 e 6)
+
+Ordem para abrir: **NameServer** → **ServidorDados** → **ServidorControle** (2 cópias) → **Gateway** → **Cliente**.
+No Cliente, digitar o número da opção e Enter.
+
+| # | No Cliente | O que deve aparecer |
+|---|---|---|
+| 1 | `2` (Abrir conta): `Ana`, senha `1` | `Conta criada! UID ...`; rodapé: `Montante do banco: $1.000,00 ... OK` |
+| 2 | `2`: `Bia`, `2` e depois `2`: `Ana`, `9` | Bia criada; Ana de novo: `Já existe conta com o nome Ana` |
+| 3 | `1` (Entrar): `Ana`, senha errada | `Identificador ou senha inválidos.` |
+| 4 | `1`: `Ana`, `1` | `Login feito`; topo: `Olá, Ana   Saldo: $1.000,00` |
+| 5 | `3` (Transferir): `Bia`, `150,50`, `s` | `Transferência feita: $150,50 para Bia.` |
+| 6 | `3`: `Bia`, `150,50` | **aviso**: `você transferiu $150,50 para Bia agora há pouco. Fazer OUTRA...?` → `n` cancela |
+| 7 | `3`: `Ana` | `Não é possível transferir para a própria conta.` |
+| 8 | `3`: `Bia`, `5000`, `s` | `Não foi feita: Saldo insuficiente.` |
+| 9 | `2` (Extrato) | data, movimento (`Enviada para Bia`), valor com `+`/`-`, **saldo depois de cada linha** |
+| 10 | `4` (Buscar): `Bia` | `Bia -> UID ...` |
+| 11 | `0` (Sair da conta) | volta ao menu inicial |
+
+Nos consoles: Gateway mostra `[gateway] requisita...`; o Controle coordenador mostra `[balanceamento] ...`
+(alternando entre as cópias); quem executou mostra `[lock] ...`.
+
+**Lock ao vivo (2 Clientes):** VM options do ServidorControle com `-Dbanco.demora=5`. Abrir **2 Clientes**
+(▶ duas vezes), entrar como Ana nos dois, e transferir quase ao mesmo tempo nos dois. Um espera o outro
+(`[lock] ... esperando travas...` num Controle enquanto o outro mostra `travei`).
+
+**Controle coordenador cai:** com uma transferência em andamento (demora 5), fechar (■) o **Controle 1**.
+Gateway: `Controle não respondeu; procuro o coordenador de novo... (tentativa 2/8)`. O Cliente recebe a resposta
+normalmente, a Ana continua logada, e o dinheiro saiu **uma** vez (conferir no extrato e no montante).
 
 ---
 

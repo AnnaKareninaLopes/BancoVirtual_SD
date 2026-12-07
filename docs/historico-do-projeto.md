@@ -470,3 +470,26 @@ disso no teste em 2 computadores.
   Controle derrubado no meio**: a cópia 2 virou coordenadora e fez rebind; o Gateway reenviou (tentativa 3) com o
   mesmo número; resposta "Pedido repetido" (a 1ª execução tinha terminado), saldo $700 (saiu uma vez), a sessão da
   Ana continuou valendo no novo coordenador, extrato com 2 linhas, montante $2000 OK.
+
+---
+
+## 19. Cliente (CLI) (06/dez)
+- **CLI, não GUI:** o enunciado aceita os dois ("tão simples quanto possível"); com o prazo, CLI é o seguro.
+  GUI só se sobrar tempo no fim.
+- **ClienteCLI.java:** `lookup("Banco")` no NameServer e chamadas gRPC ao Gateway. Não cria servidores: cada
+  programa (NameServer, Dados, Controle, Gateway, Cliente) é aberto à parte (o "abrir tudo num PC" fica para o banco.sh).
+  - Menu inicial: entrar (nome ou UID + senha), abrir conta, fechar.
+  - Menu da conta: topo com nome e saldo; saldo, extrato, transferir, buscar pessoa pelo nome, sair da conta.
+  - **Rodapé em toda tela:** `[auditoria] Montante do banco: $X (esperado $Y, N contas) OK` (exigido no barema).
+  - **Transferir:** destino pelo **nome** (a "chave PIX" do enunciado) → UID pela busca; valor `150` ou `150,50`;
+    **aviso** se for igual à última transferência há menos de 5 min (erro humano: pedido duplo);
+    **confirmação (s/n)**; **número do pedido** (UUID) gerado aqui; se ficar sem resposta, oferece reenviar o
+    **mesmo** pedido (erro técnico: não transfere duas vezes, seção 17).
+  - **Extrato:** data `dd/MM HH:mm`, movimento com o **nome** da outra conta, valor com `+`/`-` e o **saldo depois de
+    cada linha** (calculado a partir da abertura).
+  - Se a sessão não vale mais, volta ao menu inicial.
+- **Dados:** a linha do extrato ganhou `outra_conta_nome` (proto + DadosServiceImpl), para o extrato mostrar nomes.
+- **Teste (06/dez):** roteiro digitado (NameServer + Dados + Controle + Gateway + Cliente): contas criadas, nome
+  repetido recusado, senha errada recusada, login, transferência de $150,50, aviso de transferência igual,
+  transferência para si recusada, sem saldo recusada, nome inexistente, cancelamento no "n", extrato com saldo por
+  linha, busca, logout; montante $2000 OK em todas as telas.
