@@ -22,6 +22,7 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 ### 1. Disco + religar com quórum (passo 7)
 - O Dados salva em disco: contas, pedidos já feitos e versão. O Controle salva as sessões.
 - Quando tudo é religado, espera um mínimo de réplicas, compara a **versão** e usa a mais atualizada antes de liberar o login.
+- **Desenho combinado, passo a passo e testes: `docs/passo7-disco-quorum.md`. Seguir esse roteiro.**
 
 ### 2. Pilha de protocolos (XML)
 - Revisar o `src/main/resources/jgroups-banco.xml` e **justificar cada protocolo** (isso vai no relatório).

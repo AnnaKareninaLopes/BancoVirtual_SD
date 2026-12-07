@@ -10,7 +10,8 @@ Banco com réplicas: **Cliente → Gateway → Controle → Dados**, usando JGro
    - Sem IntelliJ: seção 5.
    - O banco inteiro funcionando: seção 4e.
 3. [`docs/historico-do-projeto.md`](docs/historico-do-projeto.md): o porquê de cada decisão. Ajuda na apresentação e no relatório.
-4. [`PLANO.md`](PLANO.md): os arquivos do projeto e o que vai em cada um.
+4. [`docs/passo7-disco-quorum.md`](docs/passo7-disco-quorum.md): desenho combinado do passo 7, para quem for programá-lo.
+5. [`PLANO.md`](PLANO.md): os arquivos do projeto e o que vai em cada um.
 
 ## Para rodar
 

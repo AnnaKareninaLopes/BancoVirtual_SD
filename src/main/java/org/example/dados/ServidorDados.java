@@ -151,11 +151,12 @@ public class ServidorDados implements Receiver {
     }
 
     // Manda o pedido para TODAS as réplicas (inclusive esta) e espera todas responderem (SYNC).
-    // Como todas aplicam na mesma ordem, todas respondem igual: basta olhar a primeira resposta.
+    // Vale a resposta DESTA réplica (a que atende o pedido): uma réplica que acabou de entrar
+    // e ainda não recebeu o estado responderia "não fiz", mesmo com as outras tendo feito.
     private boolean replicar(String metodo, Object[] argumentos, Class<?>[] tipos) throws Exception {
         RspList<Boolean> respostas = despachante.callRemoteMethods(
                 null, metodo, argumentos, tipos, RequestOptions.SYNC().timeout(5000));
-        return Boolean.TRUE.equals(respostas.getFirst());
+        return Boolean.TRUE.equals(respostas.getValue(canal.getAddress()));
     }
 
     // ---------- ESCRITAS: aplicar (rodam em TODAS as réplicas, na ordem do SEQUENCER) ----------

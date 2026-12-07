@@ -493,3 +493,20 @@ disso no teste em 2 computadores.
   repetido recusado, senha errada recusada, login, transferência de $150,50, aviso de transferência igual,
   transferência para si recusada, sem saldo recusada, nome inexistente, cancelamento no "n", extrato com saldo por
   linha, busca, logout; montante $2000 OK em todas as telas.
+
+---
+
+## 20. Preparação do passo 7 + correção no `replicar()` (06/dez)
+
+- **Desenho do passo 7** combinado em `docs/passo7-disco-quorum.md`, para o grupo seguir. Tem duas partes:
+  - parte 1, obrigatória: disco + quórum ao religar;
+  - parte 2, a tentar: atualização incremental usando a ordem total do SEQUENCER.
+- **Correção no `ServidorDados.replicar()`:** a escrita vai para todas as réplicas, e antes valia a **primeira** resposta
+  da lista (`getFirst`), supondo que todas respondem igual. Uma réplica que acabou de entrar e ainda não recebeu o
+  estado responderia "não fiz", e a lista não tem ordem garantida. Agora vale a resposta da **própria réplica que
+  atende o pedido** (o coordenador): `respostas.getValue(canal.getAddress())`. No passo 7 isso fica ainda mais
+  importante, porque haverá réplicas esperando quórum ou se atualizando.
+- **Teste (06/dez):** 2 réplicas do Dados. Criar Ana e Bia, nome repetido recusado, transferir $300, sem saldo
+  recusado. A réplica 2 ficou com os mesmos saldos e montante $2000 OK, versão 3 nas duas.
+- **Para quem não usa IntelliJ:** `README.md` (o que ler) e `docs/O_QUE_FALTA.md`. A VM option
+  `--sun-misc-unsafe-memory-access=allow` tira os avisos `WARNING: sun.misc.Unsafe` do protobuf. Vai no `banco.sh`.
