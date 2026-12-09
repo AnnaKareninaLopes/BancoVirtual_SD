@@ -1,0 +1,58 @@
+<!--
+  Pilha reserva do canal "Controle" com TCP (sem depender de multicast UDP).
+  Segue o mesmo desenho do jgroups-controle.xml, mantendo CENTRAL_LOCK2
+  para as travas das contas durante as transferências.
+-->
+<config xmlns="urn:org:jgroups"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="urn:org:jgroups http://www.jgroups.org/schema/jgroups.xsd">
+
+    <!-- Transporte TCP; portas padrão 7900+ para não conflitar com as do canal Dados (7800+) -->
+    <TCP bind_addr="${jgroups.bind_addr:127.0.0.1}"
+         bind_port="${jgroups.bind_port:7900}"
+         recv_buf_size="5M"
+         send_buf_size="5M"
+         sock_conn_timeout="300"/>
+
+    <!-- Descoberta sem multicast: lista os nós iniciais do canal Controle -->
+    <TCPPING initial_hosts="${jgroups.initial_hosts:127.0.0.1[7900],127.0.0.1[7901],127.0.0.1[7902]}"
+             port_range="2"
+             num_initial_members="2"/>
+
+    <!-- Junta subgrupos formados após queda ou reinício fora de ordem -->
+    <MERGE3 max_interval="30s" min_interval="10s"/>
+
+    <!-- Detecta réplicas que caem ou travam e atualiza a view do grupo -->
+    <FD_SOCK2/>
+    <FD_ALL3/>
+    <VERIFY_SUSPECT2 timeout="1.5s"/>
+
+    <!-- Segura mensagens durante mudanças críticas da view/coordenação -->
+    <BARRIER/>
+
+    <!-- Entrega confiável; use_mcast_xmit="false" desativa multicast no modo TCP -->
+    <pbcast.NAKACK2 xmit_interval="0.5s" use_mcast_xmit="false"/>
+    <UNICAST3 xmit_interval="0.5s"/>
+
+    <!-- Remove mensagens antigas já confirmadas por todos -->
+    <pbcast.STABLE desired_avg_gossip="50s" max_bytes="4M"/>
+
+    <!-- Gerencia membros, views e eleição do coordenador -->
+    <pbcast.GMS print_local_addr="true" join_timeout="1s"/>
+
+    <!-- Controle de fluxo para evitar sobrecarga nas réplicas -->
+    <MFC max_credits="4M" min_threshold="0.4"/>
+    <UFC max_credits="4M" min_threshold="0.4"/>
+
+    <!-- Mantém ordem única das mensagens replicadas entre as réplicas -->
+    <SEQUENCER/>
+
+    <!-- Fragmenta mensagens grandes acima de 60K -->
+    <FRAG2 frag_size="60K"/>
+
+    <!-- Transfere o estado das sessões (getState/setState) -->
+    <pbcast.STATE_TRANSFER/>
+
+    <!-- Lock distribuído das contas (usado pelo LockService só no Controle) -->
+    <CENTRAL_LOCK2/>
+</config>

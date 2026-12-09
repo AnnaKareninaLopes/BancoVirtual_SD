@@ -44,7 +44,8 @@ public class ServidorDados implements Receiver {
     }
 
     private void iniciar() throws Exception {
-        canal = new JChannel("jgroups-banco.xml");      // nossa pilha, com SEQUENCER
+        String xmlDados = System.getProperty("banco.xml.dados", "jgroups-banco.xml");
+        canal = new JChannel(xmlDados);     // pilha com SEQUENCER; permite trocar para XML TCP se o laboratório bloquear multicast
         despachante = new RpcDispatcher(canal, this);   // "this": os métodos aplicar* estão nesta classe
         despachante.setReceiver(this);                  // viewAccepted, getState e setState continuam aqui
         canal.connect("Dados");

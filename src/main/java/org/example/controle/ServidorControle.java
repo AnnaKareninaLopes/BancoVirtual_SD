@@ -69,7 +69,8 @@ public class ServidorControle implements Receiver {
     }
 
     private void iniciar() throws Exception {
-        canal = new JChannel("jgroups-controle.xml");   // mesma pilha do Dados + CENTRAL_LOCK2
+        String xmlControle = System.getProperty("banco.xml.controle", "jgroups-controle.xml");
+        canal = new JChannel(xmlControle);   // usa UDP por padrão; aceita XML TCP se multicast for bloqueado
         despachante = new RpcDispatcher(canal, this);
         despachante.setReceiver(this);
         travas = new LockService(canal);

@@ -102,7 +102,7 @@ BancoVirtual_SD/
 
 - `jgroups-banco.xml`: cada protocolo justificado no relatório
 - `banco.sh`: executável para a apresentação
-- `LEIAME.txt`: como compilar e executar pelo terminal
+- `docs/LEIAME.txt`: como compilar e executar pelo terminal
 - `relatorio.pdf`: arquitetura, decisões, pontos fortes e fracos, protocolos
 
 ### Para apagar no fim
@@ -123,7 +123,7 @@ BancoVirtual_SD/
 | 5 | Gateway | `Gateway` | feito (06/dez) |
 | 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | feito (06/dez) |
 | 7 | Disco + religar com quórum | `Disco`, ajustes no `ServidorDados` | a fazer |
-| 8 | Entregáveis | XML justificado, `banco.sh`, `LEIAME.txt`, relatório | a fazer |
+| 8 | Entregáveis | XML justificado, `banco.sh`, `docs/LEIAME.txt`, relatório | a fazer |
 | 9 | Extras, se der tempo | `Senha` (hash), `SYM_ENCRYPT` no XML, TLS no gRPC, GUI | opcional |
 
 ---

@@ -1,0 +1,210 @@
+========================================================================
+SISTEMA DISTRIBUÍDO: SERVIÇO DE BANCO VIRTUAL (e-Banking)
+Disciplina: Sistemas Distribuídos I - IFMG Campus Formiga
+========================================================================
+
+1. REQUISITOS DE AMBIENTE (POSIX: GNU/Linux, macOS, Windows/Cygwin)
+------------------------------------------------------------------------
+- Java Development Kit (JDK) 25 (ou JRE 25 incluído no pacote para execução)
+    O pacote traz um JRE 25 nas pastas jre-linux/ e jre-windows/ (ao lado
+    do banco.sh). Usando o script banco.sh, não é preciso ter Java
+    instalado na máquina.
+- Apache Maven 3.9+ (necessário apenas para recompilar a partir dos fontes)
+- Rede local com suporte a multicast UDP (ou XMLs de contingência com
+  TCP/TCPPING caso o multicast seja bloqueado) e portas liberadas no
+  firewall (porta padrão do NameServer: 50050).
+
+2. COMO COMPILAR VIA TERMINAL (CLI)
+------------------------------------------------------------------------
+Na pasta raiz do projeto (onde está localizado o arquivo pom.xml):
+
+   mvn clean package
+
+Esse comando gera as classes Java a partir do arquivo gRPC (banco.proto),
+compila todo o código-fonte em target/classes/ e empacota a aplicação
+com todas as dependências no arquivo:
+
+   target/banco.jar
+
+Observação: quem deseja apenas executar o sistema (sem alterar o código)
+não precisa do Maven; basta ter o Java 25 (ou a pasta jre-linux/ do
+pacote) e o arquivo target/banco.jar.
+
+3. PARÂMETROS OPCIONAIS DA JVM (-D)
+------------------------------------------------------------------------
+- -Djava.net.preferIPv4Stack=true
+    Força o uso de IPv4 no JGroups para evitar falhas de descoberta.
+- --sun-misc-unsafe-memory-access=allow
+    Suprime avisos de compatibilidade das bibliotecas gRPC/Protobuf no Java 25.
+- -Dnameserver=<IP>:50050
+    Define o endereço do NameServer quando executado em outro computador.
+- -Dbanco.replica=<N>   (padrão: 1)
+    Identifica o número da réplica para persistência em disco
+    (arquivos estado/dados-<N>.bin e estado/controle-<N>.bin, salvos
+    via arquivo temporário .tmp com troca atômica). Use números
+    diferentes ao rodar múltiplas réplicas no mesmo PC.
+- -Dbanco.quorum=<N>    (padrão: 2)
+    Quantidade mínima de réplicas online exigida ao religar o sistema
+    para comparar versões, sincronizar estado e liberar o login (use 1
+    para testes locais com apenas uma réplica). Enquanto a réplica não
+    estiver pronta (!pronto), requisições gRPC recebem o aviso de que o
+    banco está iniciando e aguardando réplicas.
+- -Dbanco.xml.dados=<arquivo.xml>      (padrão: jgroups-banco.xml)
+    Define o XML do JGroups para o canal "Dados" (ex.:
+    jgroups-banco-tcp.xml quando o multicast UDP estiver bloqueado).
+- -Dbanco.xml.controle=<arquivo.xml>   (padrão: jgroups-controle.xml)
+    Define o XML do JGroups para o canal "Controle" (ex.:
+    jgroups-controle-tcp.xml quando o multicast UDP estiver bloqueado).
+- -Djgroups.bind_addr=<IP>
+    Define o endereço de rede usado pelo JGroups (UDP ou TCP).
+- -Djgroups.bind_port=<PORTA>
+    Define a porta TCP ao usar os XMLs com TCP (ex.: 7800+ no Dados e
+    7900+ no Controle ao subir várias réplicas na mesma máquina).
+- -Djgroups.initial_hosts=<HOST[PORTA],...>
+    Lista os nós iniciais usados pelo TCPPING no modo TCP.
+- -Dbanco.demora=<SEGUNDOS>   (opcional, para testes)
+    Simula latência nas transferências para observar travas (locks)
+    e tolerância a falhas ao vivo.
+
+4. COMO EXECUTAR VIA TERMINAL (CLI)
+------------------------------------------------------------------------
+Abra um terminal separado para cada processo, na pasta raiz do projeto,
+respeitando a ordem de inicialização abaixo:
+
+--- Passo A: Iniciar o NameServer (1 instância) ---
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -cp target/banco.jar org.example.nameserver.NameServer
+
+--- Passo B: Iniciar réplicas do Servidor de Dados (ex.: 2 réplicas) ---
+   # Terminal 1 (Réplica 1):
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -Dbanco.replica=1 -Dbanco.quorum=2 \
+        -cp target/banco.jar org.example.dados.ServidorDados
+
+   # Terminal 2 (Réplica 2):
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -Dbanco.replica=2 -Dbanco.quorum=2 \
+        -cp target/banco.jar org.example.dados.ServidorDados
+
+--- Passo C: Iniciar réplicas do Servidor de Controle (ex.: 2 réplicas) ---
+   # Terminal 1 (Réplica 1):
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -Dbanco.replica=1 -Dbanco.quorum=2 \
+        -cp target/banco.jar org.example.controle.ServidorControle
+
+   # Terminal 2 (Réplica 2):
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -Dbanco.replica=2 -Dbanco.quorum=2 \
+        -cp target/banco.jar org.example.controle.ServidorControle
+
+--- Passo D: Iniciar o Gateway (1 instância) ---
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -cp target/banco.jar org.example.gateway.Gateway
+
+--- Passo E: Iniciar o(s) Cliente(s) (1 ou mais instâncias) ---
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -cp target/banco.jar org.example.cliente.ClienteCLI
+
+Nota: Para testar rapidamente com apenas 1 réplica de Dados e 1 de
+Controle, passe -Dbanco.quorum=1 ao iniciar cada servidor.
+
+Caso o ambiente bloqueie multicast UDP, use os XMLs de contingência com
+TCP/TCPPING (variando -Djgroups.bind_port ao rodar mais de uma réplica
+no mesmo PC), por exemplo:
+   -Dbanco.xml.dados=jgroups-banco-tcp.xml -Djgroups.bind_addr=127.0.0.1 -Djgroups.bind_port=7800
+   -Dbanco.xml.controle=jgroups-controle-tcp.xml -Djgroups.bind_addr=127.0.0.1 -Djgroups.bind_port=7900
+
+5. EXECUÇÃO DISTRIBUÍDA EM MÚLTIPLAS MÁQUINAS
+------------------------------------------------------------------------
+Para executar os componentes em computadores diferentes na mesma rede,
+informe o endereço IP da máquina onde o NameServer está rodando usando
+-Dnameserver=<IP>:50050.
+
+Exemplo (substitua 192.168.0.10 pelo IP real do PC do NameServer):
+
+   java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
+        -Dnameserver=192.168.0.10:50050 -Dbanco.replica=2 -Dbanco.quorum=2 \
+        -cp target/banco.jar org.example.dados.ServidorDados
+
+O mesmo parâmetro -Dnameserver=<IP>:50050 deve ser usado ao iniciar
+ServidorControle, Gateway e ClienteCLI em outras máquinas.
+
+6. EXECUÇÃO RÁPIDA VIA SCRIPT (banco.sh)
+------------------------------------------------------------------------
+Dê permissão de execução ao script (apenas na primeira vez):
+   chmod +x banco.sh
+
+Comandos disponíveis:
+   ./banco.sh nameserver
+   ./banco.sh dados
+   ./banco.sh controle
+   ./banco.sh gateway
+   ./banco.sh cliente
+   ./banco.sh tudo        (inicia todos os componentes localmente)
+
+O que o script faz sozinho:
+- Escolhe o Java: usa o JRE do pacote (jre-linux/ no Linux, jre-windows/
+  no Windows via Git Bash/Cygwin). Se não encontrar, mostra um AVISO e
+  usa o Java instalado no sistema (se também não houver, mostra erro).
+- Usa target/banco.jar. Se ele não existir, compila com Maven; se o
+  Maven também não estiver instalado, mostra um erro pedindo para copiar
+  o target/banco.jar junto com o projeto.
+- Já passa as opções -Djava.net.preferIPv4Stack=true e
+  --sun-misc-unsafe-memory-access=allow em todos os comandos.
+
+Opções extras: tudo o que for escrito depois do comando é repassado para
+a JVM. Exemplos:
+
+   ./banco.sh tudo -Dbanco.quorum=1
+   ./banco.sh dados -Dbanco.replica=2 -Dbanco.quorum=2
+   ./banco.sh dados -Dbanco.xml.dados=jgroups-banco-tcp.xml -Djgroups.bind_port=7800
+   ./banco.sh gateway -Dnameserver=192.168.0.10:50050
+
+Sobre o comando "tudo":
+- Inicia 1 NameServer, 1 Servidor de Dados, 1 Servidor de Controle,
+  1 Gateway e 1 Cliente, nessa ordem.
+- Como o quórum padrão é 2 e o "tudo" sobe apenas 1 réplica de cada
+  servidor, use ./banco.sh tudo -Dbanco.quorum=1 para testes locais.
+- Com ambiente gráfico, cada componente abre em uma janela/aba própria
+  de terminal (gnome-terminal, konsole, xfce4-terminal ou xterm).
+- Sem ambiente gráfico (ex.: SSH), os servidores rodam em segundo plano
+  com logs em logs/<nome>.log e o cliente roda no terminal atual. Ao
+  sair do cliente, os servidores são encerrados automaticamente.
+
+7. OPERAÇÕES DISPONÍVEIS NO CLIENTE (CLI)
+------------------------------------------------------------------------
+Menu inicial (antes do login):
+  1 - Entrar (autenticação com nome/identificador e senha)
+  2 - Abrir nova conta (saldo inicial padrão de $1.000,00)
+  0 - Encerrar
+
+Menu autenticado (após login):
+  1 - Consultar saldo
+  2 - Consultar extrato (histórico de movimentações)
+  3 - Transferir valor para outra conta (busca destinatário pelo nome)
+  4 - Buscar cliente pelo nome (obter UID da conta)
+  0 - Sair da conta
+
+No rodapé da interface é exibido continuamente o montante total do banco
+(somatório dos saldos de todas as contas) para fins de auditoria.
+
+8. PROBLEMAS COMUNS
+------------------------------------------------------------------------
+- "Permission denied" ao rodar ./banco.sh:
+    rode chmod +x banco.sh
+- AVISO "JRE embutido não encontrado":
+    a pasta jre-linux/ (ou jre-windows/) não está ao lado do banco.sh;
+    o script seguirá com o Java do sistema, que precisa ser o 25.
+- ERRO "target/banco.jar não existe e o Maven não está instalado":
+    copie o target/banco.jar junto com o projeto, ou instale o Maven e
+    rode mvn clean package.
+- Login não é liberado / requisição barrada enquanto inicia:
+    verifique o -Dbanco.quorum (padrão 2; com 1 réplica use -Dbanco.quorum=1)
+    e aguarde a sincronização completar para que a réplica saia do estado
+    de inicialização (!pronto).
+- Componentes não se encontram / falha de multicast UDP:
+    confira se o NameServer foi iniciado primeiro, se a porta 50050 está
+    liberada, se -Dnameserver=<IP>:50050 foi informado em outras máquinas
+    ou, se o multicast estiver bloqueado, utilize os XMLs TCP
+    (-Dbanco.xml.dados=jgroups-banco-tcp.xml e
+    -Dbanco.xml.controle=jgroups-controle-tcp.xml) com portas distintas.
