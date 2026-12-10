@@ -1,15 +1,21 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa do Banco Virtual</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Guia de estudo para apresentar um banco virtual distribuído feito com JGroups e gRPC. Mostra o desenho das camadas, o caminho de uma transferência, perguntas prováveis do professor com respostas e onde cada coisa está no código, a pilha de protocolos XML explicada linha a linha, falhas e roteiro de demonstração. Parece uma apostila de revisão impressa.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: uma coluna de leitura, figura grande no topo, seções curtas pensadas para imprimir em A4 */
+/* VOICE estudo para prova oral: claro, direto, sem enfeite
+   IDEA apostila de revisão impressa: mapa no topo, perguntas com resposta e "onde está no código"
+   PICTURE o mapa das camadas (Cliente, Gateway, Controle, Dados, NameServer) com o caminho da transferência
+   COLOUR azul = canal Controle, verde = canal Dados, cinza = NameServer, âmbar = pontos de atenção
+   TYPE Space Grotesk títulos + Inter texto + JetBrains Mono código
+   LAYOUT uma coluna de leitura; links das seções numa linha; tabelas roláveis no celular */
 :root {
   --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6373; --line: #d6dbe4;
   --ctrl: #2f5fb3; --ctrl-soft: #e7eefb;
   --dados: #3b7a36; --dados-soft: #e7f2e4;
-  --cripto: #a85d08; --cripto-soft: #fcefdb;
+  --warn: #a85d08; --warn-soft: #fcefdb;
   --ns: #6b7280;
   --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
@@ -18,198 +24,169 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #11151c; --surface: #1a1f28; --fg: #e4e8ef; --muted: #9aa3b2; --line: #2e3542;
   --ctrl: #84a9ee; --ctrl-soft: #1b2944; --dados: #8dc985; --dados-soft: #1c2e1b;
-  --cripto: #f2a94e; --cripto-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark } }
+  --warn: #f2a94e; --warn-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #11151c; --surface: #1a1f28; --fg: #e4e8ef; --muted: #9aa3b2; --line: #2e3542;
   --ctrl: #84a9ee; --ctrl-soft: #1b2944; --dados: #8dc985; --dados-soft: #1c2e1b;
-  --cripto: #f2a94e; --cripto-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark }
-
-body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.6; }
-.wrap { max-width: 980px; margin: 0 auto; padding-block: 32px 64px;
+  --warn: #f2a94e; --warn-soft: #3a2a13; --ns: #a0a7b4; color-scheme: dark }
+:root[data-theme="light"] { color-scheme: light }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 64px }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 16px; line-height: 1.6; overflow-x: clip }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 28px 64px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  display: flex; flex-direction: column; gap: 40px; }
-h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.2; margin: 0; }
-h1 { font-size: 2.1rem; }
-h2 { font-size: 1.4rem; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
-h3 { font-size: 1.05rem; }
-p { margin: 0; max-width: 68ch; }
-code, .mono { font-family: var(--f-mono); font-size: 0.88em; }
-section { display: flex; flex-direction: column; gap: 14px; }
-.lead { color: var(--muted); font-size: 1.05rem; }
-.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  display: flex; flex-direction: column; gap: 44px }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 2.6rem); letter-spacing: -0.02em }
+h2 { font-size: 1.45rem; padding-bottom: 6px; border-bottom: 2px solid var(--line) }
+h3 { font-size: 1.05rem }
+p { margin: 0; max-width: 72ch }
+code { font-family: var(--f-mono); font-size: 0.86em; overflow-wrap: anywhere }
+section { display: flex; flex-direction: column; gap: 14px }
+.lead { color: var(--muted); font-size: 1.05rem }
+.nav { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; background: var(--bg); scrollbar-width: thin }
+.nav a { flex: none; color: var(--fg); text-decoration: none; font-size: 0.85rem; font-weight: 600; border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; background: var(--surface) }
+.nav a:hover, .nav a:focus-visible { border-color: var(--ctrl); color: var(--ctrl) }
+@media (min-width: 900px) { .nav { position: sticky; top: 0; z-index: 2 } }
 
-figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; }
-figure svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--fg); }
-figcaption { margin-top: 10px; color: var(--muted); font-size: 0.9rem; }
+.say { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ctrl); border-radius: 10px; padding: 16px 18px; font-size: 1.02rem }
+.say strong { color: var(--ctrl) }
 
-/* svg */
-.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
-.ch-c { fill: var(--ctrl-soft); stroke: var(--ctrl); stroke-width: 2; }
-.ch-d { fill: var(--dados-soft); stroke: var(--dados); stroke-width: 2; }
-.nd-c { fill: var(--surface); stroke: var(--ctrl); stroke-width: 1.5; }
-.nd-d { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5; }
-.coord { stroke-width: 3; }
-.t { fill: var(--fg); font-family: var(--f-body); font-size: 13px; }
-.tb { fill: var(--fg); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
-.tm { fill: var(--muted); font-family: var(--f-body); font-size: 11.5px; }
-.tc { fill: var(--ctrl); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
-.td { fill: var(--dados); font-family: var(--f-display); font-size: 15px; font-weight: 700; }
-.tcode { fill: var(--fg); font-family: var(--f-mono); font-size: 11.5px; }
-.rpc{ stroke: var(--fg); stroke-width: 2; fill: none; }
-.jg-c { stroke: var(--ctrl); stroke-width: 2; stroke-dasharray: 6 4; fill: none; }
-.jg-d { stroke: var(--dados); stroke-width: 2; stroke-dasharray: 6 4; fill: none; }
-.nsl { stroke: var(--ns); stroke-width: 1.5; stroke-dasharray: 2 4; fill: none; }
-.pill { fill: var(--cripto-soft); stroke: var(--cripto); stroke-width: 1.5; }
-.tk { fill: var(--cripto); font-family: var(--f-body); font-size: 11.5px; font-weight: 600; }
-.disk { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5; }
-.mk-fg { fill: var(--fg); }
-.mk-ns { fill: var(--ns); }
-.foot { fill: var(--ctrl-soft); }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto }
+figure svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--fg) }
+figcaption { margin-top: 10px; color: var(--muted); font-size: 0.9rem }
+.box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5 }
+.ch-c { fill: var(--ctrl-soft); stroke: var(--ctrl); stroke-width: 2 }
+.ch-d { fill: var(--dados-soft); stroke: var(--dados); stroke-width: 2 }
+.nd-c { fill: var(--surface); stroke: var(--ctrl); stroke-width: 1.5 }
+.nd-d { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5 }
+.coord { stroke-width: 3 }
+.t { fill: var(--fg); font-family: var(--f-body); font-size: 13px }
+.tb { fill: var(--fg); font-family: var(--f-display); font-size: 15px; font-weight: 700 }
+.tm { fill: var(--muted); font-family: var(--f-body); font-size: 11.5px }
+.tc { fill: var(--ctrl); font-family: var(--f-display); font-size: 15px; font-weight: 700 }
+.td { fill: var(--dados); font-family: var(--f-display); font-size: 15px; font-weight: 700 }
+.tcode { fill: var(--fg); font-family: var(--f-mono); font-size: 11.5px }
+.rpc { stroke: var(--fg); stroke-width: 2; fill: none }
+.jg-c { stroke: var(--ctrl); stroke-width: 2; stroke-dasharray: 6 4; fill: none }
+.jg-d { stroke: var(--dados); stroke-width: 2; stroke-dasharray: 6 4; fill: none }
+.nsl { stroke: var(--ns); stroke-width: 1.5; stroke-dasharray: 2 4; fill: none }
+.disk { fill: var(--surface); stroke: var(--dados); stroke-width: 1.5 }
+.diskc { fill: var(--surface); stroke: var(--ctrl); stroke-width: 1.5 }
+.mk-fg { fill: var(--fg) } .mk-ns { fill: var(--ns) }
+.foot { fill: var(--ctrl-soft) }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 0.88rem; color: var(--muted) }
+.legend span { display: inline-flex; align-items: center; gap: 8px }
+.sw { width: 34px; height: 0; border-top: 2px solid var(--fg); display: inline-block }
+.sw.jg { border-top: 2px dashed var(--ctrl) }
+.sw.ns { border-top: 2px dotted var(--ns) }
 
-.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 0.88rem; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 8px; }
-.sw { width: 34px; height: 0; border-top: 2px solid var(--fg); display: inline-block; }
-.sw.jg { border-top: 2px dashed var(--ctrl); }
-.sw.ns { border-top: 2px dotted var(--ns); }
-.sw.kr { width: 22px; height: 12px; border: 1.5px solid var(--cripto); background: var(--cripto-soft); border-radius: 6px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px }
+.card p { font-size: 0.95rem }
+.card.c { border-top: 3px solid var(--ctrl) } .card.d { border-top: 3px solid var(--dados) } .card.w { border-top: 3px solid var(--warn) }
 
-.tablewrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 0.93rem; background: var(--surface); }
-th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-th { font-family: var(--f-display); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.03em; color: var(--muted); }
-td:first-child { font-weight: 600; white-space: nowrap; }
-.tag-c { color: var(--ctrl); } .tag-d { color: var(--dados); }
+ol.steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 10px; max-width: 78ch }
+ol.steps li::marker { font-family: var(--f-display); font-weight: 700; color: var(--muted) }
+.where { font-size: 0.76rem; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; white-space: nowrap }
+.where.c { color: var(--ctrl); border-color: var(--ctrl) }
+.where.d { color: var(--dados); border-color: var(--dados) }
+.where.g { color: var(--muted) }
+.ref { display: inline-block; font-family: var(--f-mono); font-size: 0.8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin: 2px 4px 2px 0; white-space: nowrap }
 
-ol.steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; max-width: 74ch; }
-ol.steps li::marker { font-family: var(--f-display); font-weight: 700; color: var(--muted); }
-.where { font-size: 0.78rem; font-weight: 600; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; white-space: nowrap; }
-.where.c { color: var(--ctrl); border-color: var(--ctrl); }
-.where.d { color: var(--dados); border-color: var(--dados); }
-.where.k { color: var(--cripto); border-color: var(--cripto); }
+.qgroup { display: flex; flex-direction: column; gap: 12px }
+.qgroup > h3 { color: var(--muted); font-size: 0.95rem; margin-top: 8px }
+.qa { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px }
+.qa .q { font-family: var(--f-display); font-weight: 700; font-size: 1.02rem }
+.qa .a { font-size: 0.96rem; max-width: 78ch }
+.qa .code { font-size: 0.84rem; color: var(--muted) }
+.qa.warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn-soft) 55%, var(--surface)) }
 
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.card p { font-size: 0.93rem; }
-.card.k { border-color: var(--cripto); }
-.card .lvl { font-size: 0.78rem; color: var(--cripto); font-weight: 600; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px }
+table { border-collapse: collapse; width: 100%; min-width: 700px; font-size: 0.9rem; background: var(--surface) }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line) }
+th { font-family: var(--f-display); font-weight: 700; font-size: 0.85rem; color: var(--muted); background: var(--bg) }
+td:first-child { font-family: var(--f-mono); font-weight: 500; white-space: nowrap }
+tr.extra td:first-child { color: var(--ctrl) }
+tr.sus td { background: color-mix(in srgb, var(--warn-soft) 50%, var(--surface)) }
 
-/* telas de exemplo */
-.screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-.win { background: var(--surface); border: 1.5px solid var(--fg); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.win .bar { font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-bottom: 1.5px solid var(--fg); display: flex; justify-content: space-between; }
-.win .body { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
-.fld { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--muted); }
-.fld div { border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; color: var(--fg); font-family: var(--f-mono); font-size: 0.85rem; }
-.btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.btn { border: 1.5px solid var(--fg); border-radius: 6px; padding: 4px 10px; font-size: 0.82rem; font-weight: 600; }
-.btn.p { background: var(--fg); color: var(--surface); }
-.big { font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.win .ft { background: var(--ctrl-soft); color: var(--ctrl); font-family: var(--f-mono); font-size: 0.78rem; padding: 6px 10px; border-top: 1.5px solid var(--fg); font-variant-numeric: tabular-nums; }
-pre.cli { margin: 0; background: var(--surface); border: 1.5px solid var(--fg); border-radius: 8px; padding: 12px 14px; font-family: var(--f-mono); font-size: 0.82rem; line-height: 1.5; overflow-x: auto; }
-
-.weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
-.weeks .card h3 span { display: block; font-family: var(--f-body); font-size: 0.8rem; color: var(--muted); font-weight: 500; }
-.weeks ol { margin: 0; padding-left: 1.2em; font-size: 0.92rem; display: flex; flex-direction: column; gap: 4px; }
-
-dl.gloss { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; font-size: 0.93rem; }
-dl.gloss dt { font-weight: 600; font-family: var(--f-display); }
-dl.gloss dd { margin: 0; color: var(--fg); }
-@media (max-width: 560px) { dl.gloss { grid-template-columns: 1fr; gap: 2px; } dl.gloss dd { margin-bottom: 8px; } }
-
-.files { font-family: var(--f-mono); font-size: 0.84rem; line-height: 1.55; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
-.files .cm { color: var(--muted); }
-
-.notes { display: none; }
-
+pre.cli { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-family: var(--f-mono); font-size: 0.82rem; line-height: 1.55; overflow-x: auto }
+ul.plain { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; max-width: 78ch }
+dl.gloss { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; font-size: 0.95rem }
+dl.gloss dt { font-weight: 600; font-family: var(--f-display) }
+dl.gloss dd { margin: 0 }
+@media (max-width: 560px) { dl.gloss { grid-template-columns: 1fr; gap: 2px } dl.gloss dd { margin-bottom: 8px } }
 @media print {
-  :root, :root[data-theme="dark"] { --bg:#fff; --surface:#fff; --fg:#111; --muted:#444; --line:#bbb;
-    --ctrl:#1f4fa3; --ctrl-soft:#eef3fc; --dados:#2f6a2a; --dados-soft:#eef6ec; --cripto:#8a4b00; --cripto-soft:#fff4e3; --ns:#555; color-scheme: light; }
-  body { font-size: 11pt; }
-  .wrap { padding: 0; gap: 22px; max-width: none; }
-  figure, .card, table, .win, pre { break-inside: avoid; }
-  figure svg { min-width: 0; }
-  h2 { break-after: avoid; }
-  .notes { display: block; }
-  .notes div { border-bottom: 1px solid #999; height: 26px; }
+  :root, :root[data-theme="dark"] { --bg:#fff; --surface:#fff; --fg:#111; --muted:#444; --line:#bbb; --ctrl:#1f4fa3; --ctrl-soft:#eef3fc; --dados:#2f6a2a; --dados-soft:#eef6ec; --warn:#8a4b00; --warn-soft:#fff4e3; color-scheme: light }
+  body { font-size: 11pt } .nav { display: none } .wrap { padding: 0; gap: 22px; max-width: none }
+  figure, .card, .qa, table, pre { break-inside: avoid } figure svg { min-width: 0 } h2 { break-after: avoid }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-</style>
-
+</style></head><body>
 <div class="wrap">
 
 <header style="display:flex;flex-direction:column;gap:10px">
-  <div class="eyebrow">Sistemas Distribuídos I · IFMG Formiga · entrega 11/dez</div>
   <h1>Mapa do Banco Virtual</h1>
-  <p class="lead">Como o trabalho vai ficar no final: as peças, quem conversa com quem, por onde passa uma transferência, onde entra a criptografia e em que ordem vamos construir. Feito para imprimir e rabiscar.</p>
+  <p class="lead">Como o banco funciona de verdade (versão de 10/dez), o que o professor pode perguntar, a resposta curta e onde está cada coisa no código. As linhas citadas (<code>arquivo:linha</code>) valem para o código depois do commit do passo 7.</p>
 </header>
 
-<section>
-  <h2>1. O desenho geral</h2>
+<nav class="nav" aria-label="Seções">
+  <a href="#resumo">Resumo</a><a href="#desenho">Desenho</a><a href="#camadas">Vertical × horizontal</a><a href="#transferencia">Uma transferência</a><a href="#perguntas">Perguntas</a><a href="#xml">XML linha a linha</a><a href="#falhas">Quando algo cai</a><a href="#fracos">Fortes e fracos</a><a href="#demo">Demonstração</a><a href="#glossario">Glossário</a>
+</nav>
+
+<section id="resumo">
+  <h2>1. O banco em 30 segundos (para abrir a apresentação)</h2>
+  <div class="say">
+    <p>O banco tem <strong>camadas</strong> (distribuição vertical): <strong>Cliente → Gateway → Controle → Dados</strong>, e um <strong>NameServer</strong> que é a lista telefônica. Controle e Dados têm <strong>várias réplicas</strong> (distribuição horizontal), cada camada no seu canal JGroups: “Controle” e “Dados”.
+    Entre camadas a conversa é por <strong>gRPC</strong>. Dentro de um canal é por <strong>JGroups</strong> (RpcDispatcher). O <strong>coordenador</strong> de cada canal se registra no NameServer, e faz de novo o registro (rebind) quando o coordenador muda.
+    Toda escrita vai para <strong>todas as réplicas na mesma ordem</strong> (SEQUENCER). Uma transferência <strong>trava as duas contas</strong> (lock distribuído, sempre na ordem do UID, para não dar deadlock). O coordenador do Controle <strong>reparte as transferências</strong> entre as réplicas (rodízio).
+    Tudo é <strong>salvo em disco</strong>. Ao religar, o banco espera um <strong>quórum de 2 réplicas</strong>, copia o estado da mais atual (maior versão) e só então libera o login.</p>
+  </div>
+</section>
+
+<section id="desenho">
+  <h2>2. O desenho geral</h2>
   <figure>
-    <svg viewBox="0 0 900 800" role="img" aria-label="Clientes falam com o Gateway por gRPC; o Gateway chama o coordenador do canal Controle por gRPC; o Controle chama o coordenador do canal Dados por gRPC; dentro de cada canal as réplicas conversam por JGroups; cada réplica de Dados salva em disco; um NameServer guarda os endereços Banco, Controle e Dados.">
+    <svg viewBox="0 0 900 800" role="img" aria-label="Clientes falam com o Gateway por gRPC; o Gateway chama o coordenador do canal Controle; o Controle chama o coordenador do canal Dados; dentro de cada canal as réplicas conversam por JGroups; cada réplica salva em disco; o NameServer guarda os endereços Banco, Controle e Dados.">
       <defs>
         <marker id="a-fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-fg"/></marker>
         <marker id="a-ns" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-ns"/></marker>
       </defs>
-
-      <!-- Clientes -->
       <rect class="box" x="100" y="20" width="180" height="90" rx="8"/>
       <text class="tb" x="190" y="45" text-anchor="middle">Cliente 1</text>
-      <text class="tm" x="190" y="64" text-anchor="middle">tela (CLI ou GUI)</text>
+      <text class="tm" x="190" y="64" text-anchor="middle">ClienteCLI (menus)</text>
       <rect class="foot" x="101" y="80" width="178" height="29"/>
-      <text class="tcode" x="190" y="99" text-anchor="middle">Montante: $3.000,00</text>
-
+      <text class="tcode" x="190" y="99" text-anchor="middle">Montante: $3.000,00 OK</text>
       <rect class="box" x="380" y="20" width="180" height="90" rx="8"/>
       <text class="tb" x="470" y="45" text-anchor="middle">Cliente 2</text>
-      <text class="tm" x="470" y="64" text-anchor="middle">tela (CLI ou GUI)</text>
+      <text class="tm" x="470" y="64" text-anchor="middle">ClienteCLI (menus)</text>
       <rect class="foot" x="381" y="80" width="178" height="29"/>
-      <text class="tcode" x="470" y="99" text-anchor="middle">Montante: $3.000,00</text>
-
-      <!-- gRPC clientes -> gateway -->
+      <text class="tcode" x="470" y="99" text-anchor="middle">Montante: $3.000,00 OK</text>
       <line class="rpc" x1="200" y1="110" x2="292" y2="168" marker-end="url(#a-fg)"/>
       <line class="rpc" x1="460" y1="110" x2="368" y2="168" marker-end="url(#a-fg)"/>
-      <rect class="pill" x="268" y="116" width="124" height="22" rx="11"/>
-      <text class="tk" x="330" y="131" text-anchor="middle">cripto: TLS (extra)</text>
-      <text class="t" x="330" y="157" text-anchor="middle" font-weight="600">gRPC</text>
-
-      <!-- Gateway -->
+      <text class="t" x="330" y="150" text-anchor="middle" font-weight="600">gRPC</text>
       <rect class="box" x="230" y="170" width="200" height="60" rx="8"/>
       <text class="tb" x="330" y="196" text-anchor="middle">Gateway</text>
-      <text class="tm" x="330" y="215" text-anchor="middle">só repassa pedidos</text>
-
-      <!-- Gateway -> Controle0 -->
+      <text class="tm" x="330" y="215" text-anchor="middle">requisita*() · reenvia até 8×</text>
       <text class="tcode" x="252" y="282">gRPC: requisitaTransferencia()</text>
-
-      <!-- Canal Controle -->
       <rect class="ch-c" x="40" y="300" width="580" height="150" rx="22"/>
-      <rect class="pill" x="452" y="288" width="150" height="24" rx="12"/>
-      <text class="tk" x="527" y="304" text-anchor="middle">cripto: SYM_ENCRYPT</text>
       <text class="tc" x="190" y="328">Canal JGroups “Controle”</text>
-      <text class="tm" x="598" y="330" text-anchor="end">guarda: quem está logado</text>
-
+      <text class="tm" x="598" y="330" text-anchor="end">guarda: sessões (quem está logado)</text>
       <rect class="nd-c coord" x="60" y="345" width="140" height="60" rx="8"/>
       <text class="tb" x="130" y="370" text-anchor="middle">Controle0</text>
-      <text class="tm" x="130" y="389" text-anchor="middle">coordenador · lock</text>
+      <text class="tm" x="130" y="389" text-anchor="middle">coordenador · reparte</text>
       <rect class="nd-c" x="260" y="345" width="140" height="60" rx="8"/>
       <text class="tb" x="330" y="370" text-anchor="middle">Controle1</text>
-      <text class="tm" x="330" y="389" text-anchor="middle">réplica</text>
+      <text class="tm" x="330" y="389" text-anchor="middle">réplica · trava e executa</text>
       <rect class="nd-c" x="460" y="345" width="140" height="60" rx="8"/>
       <text class="tb" x="530" y="370" text-anchor="middle">Controle2</text>
-      <text class="tm" x="530" y="389" text-anchor="middle">réplica</text>
+      <text class="tm" x="530" y="389" text-anchor="middle">réplica · trava e executa</text>
       <line class="jg-c" x1="200" y1="375" x2="260" y2="375"/>
       <line class="jg-c" x1="400" y1="375" x2="460" y2="375"/>
-      <text class="tm" x="330" y="432" text-anchor="middle">réplicas conversam por JGroups (multicast, ordem total)</text>
-
-      <!-- Controle0 -> Dados0 -->
-      <text class="tcode" x="108" y="490">gRPC: debita, credita, extrato</text>
-
-      <!-- Canal Dados -->
+      <text class="tm" x="330" y="432" text-anchor="middle">JGroups: sessões replicadas, lock (CENTRAL_LOCK2), repasse das transferências</text>
+      <text class="tcode" x="108" y="490">gRPC: saldo, transferir, extrato, buscarUid…</text>
       <rect class="ch-d" x="40" y="520" width="580" height="150" rx="22"/>
-      <rect class="pill" x="452" y="508" width="150" height="24" rx="12"/>
-      <text class="tk" x="527" y="524" text-anchor="middle">cripto: SYM_ENCRYPT</text>
       <text class="td" x="190" y="548">Canal JGroups “Dados”</text>
-      <text class="tm" x="598" y="550" text-anchor="end">guarda: contas, saldos, extratos</text>
-
+      <text class="tm" x="598" y="550" text-anchor="end">guarda: contas, saldos, extratos, pedidos feitos</text>
       <rect class="nd-d coord" x="60" y="565" width="140" height="60" rx="8"/>
       <text class="tb" x="130" y="590" text-anchor="middle">Dados0</text>
       <text class="tm" x="130" y="609" text-anchor="middle">coordenador</text>
@@ -221,211 +198,292 @@ dl.gloss dd { margin: 0; color: var(--fg); }
       <text class="tm" x="530" y="609" text-anchor="middle">réplica</text>
       <line class="jg-d" x1="200" y1="595" x2="260" y2="595"/>
       <line class="jg-d" x1="400" y1="595" x2="460" y2="595"/>
-      <text class="tm" x="330" y="652" text-anchor="middle">réplicas conversam por JGroups (getState / setState)</text>
-
-      <!-- discos -->
+      <text class="tm" x="330" y="652" text-anchor="middle">JGroups: escritas em todas (SEQUENCER), getState/setState</text>
       <g>
         <line class="jg-d" x1="130" y1="625" x2="130" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
         <line class="jg-d" x1="530" y1="625" x2="530" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
         <line class="jg-d" x1="330" y1="625" x2="330" y2="638" style="stroke-dasharray:none;stroke-width:1.5"/>
         <line class="jg-d" x1="330" y1="660" x2="330" y2="697" style="stroke-dasharray:none;stroke-width:1.5"/>
-        <path class="disk" d="M90,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
-        <ellipse class="disk" cx="130" cy="705" rx="40" ry="8"/>
-        <text class="tcode" x="130" y="732" text-anchor="middle">dados0.dat</text>
-        <path class="disk" d="M290,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
-        <ellipse class="disk" cx="330" cy="705" rx="40" ry="8"/>
-        <text class="tcode" x="330" y="732" text-anchor="middle">dados1.dat</text>
-        <path class="disk" d="M490,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/>
-        <ellipse class="disk" cx="530" cy="705" rx="40" ry="8"/>
-        <text class="tcode" x="530" y="732" text-anchor="middle">dados2.dat</text>
-        <text class="tm" x="330" y="780" text-anchor="middle">cada réplica salva o estado em disco, para o banco “acordar” igual depois de desligado</text>
+        <path class="disk" d="M90,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/><ellipse class="disk" cx="130" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="130" y="732" text-anchor="middle">dados-1.bin</text>
+        <path class="disk" d="M290,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/><ellipse class="disk" cx="330" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="330" y="732" text-anchor="middle">dados-2.bin</text>
+        <path class="disk" d="M490,705 a40,8 0 0,0 80,0 v38 a40,8 0 0,1 -80,0 z"/><ellipse class="disk" cx="530" cy="705" rx="40" ry="8"/>
+        <text class="tcode" x="530" y="732" text-anchor="middle">dados-3.bin</text>
+        <text class="tm" x="330" y="780" text-anchor="middle">cada réplica (Dados e Controle) salva o seu estado em estado/ depois de cada escrita</text>
       </g>
-
-      <!-- NameServer -->
       <rect class="box" x="680" y="150" width="200" height="130" rx="8" style="stroke:var(--ns)"/>
       <text class="tb" x="780" y="175" text-anchor="middle">NameServer</text>
-      <text class="tm" x="780" y="193" text-anchor="middle">(serviço gRPC · “lista telefônica”)</text>
+      <text class="tm" x="780" y="193" text-anchor="middle">gRPC nosso · porta 50050</text>
       <text class="tcode" x="700" y="220">"Banco"    → Gateway</text>
       <text class="tcode" x="700" y="242">"Controle" → Controle0</text>
       <text class="tcode" x="700" y="264">"Dados"    → Dados0</text>
-
       <line class="nsl" x1="560" y1="60" x2="760" y2="146" marker-end="url(#a-ns)"/>
-      <text class="tm" x="640" y="78">buscar("Banco")</text>
+      <text class="tm" x="640" y="78">lookup("Banco")</text>
       <line class="nsl" x1="430" y1="200" x2="676" y2="200" marker-end="url(#a-ns)"/>
-      <text class="tm" x="553" y="193" text-anchor="middle">registrar("Banco")</text>
+      <text class="tm" x="553" y="193" text-anchor="middle">bind("Banco")</text>
       <line class="nsl" x1="620" y1="360" x2="730" y2="284" marker-end="url(#a-ns)"/>
-      <text class="tm" x="628" y="410">registrar("Controle")</text>
+      <text class="tm" x="628" y="410">bind("Controle")</text>
       <line class="nsl" x1="620" y1="545" x2="840" y2="284" marker-end="url(#a-ns)"/>
-      <text class="tm" x="760" y="440">registrar("Dados")</text>
-
-      <!-- senha com hash -->
-      <rect class="pill" x="650" y="600" width="230" height="26" rx="13"/>
-      <text class="tk" x="765" y="617" text-anchor="middle">cripto: senha guardada com hash + sal</text>
-      <line class="nsl" x1="650" y1="613" x2="622" y2="600" style="stroke:var(--cripto)"/>
-      <!-- setas gRPC por cima dos canais -->
+      <text class="tm" x="760" y="440">bind("Dados")</text>
       <line class="rpc" x1="320" y1="230" x2="138" y2="341" marker-end="url(#a-fg)"/>
       <line class="rpc" x1="95" y1="405" x2="95" y2="561" marker-end="url(#a-fg)"/>
     </svg>
-    <figcaption>As setas cheias são chamadas gRPC, de uma camada para outra. As tracejadas são JGroups, entre cópias da mesma camada. As pontilhadas cinzas mostram quem se registra no NameServer e quem procura nele. A borda grossa marca o coordenador de cada canal: é sempre o primeiro da View, e só ele recebe chamadas gRPC da camada de cima.</figcaption>
+    <figcaption>Setas cheias: gRPC, de uma camada para a de baixo, sempre ao <strong>coordenador</strong> (borda grossa, o 1º da View). Tracejadas: JGroups, entre réplicas da mesma camada. Pontilhadas: registro (bind) e procura (lookup) no NameServer. O Controle também salva em disco (<code>controle-N.bin</code>).</figcaption>
   </figure>
   <div class="legend">
     <span><i class="sw"></i>gRPC (entre camadas)</span>
     <span><i class="sw jg"></i>JGroups (dentro do canal)</span>
-    <span><i class="sw ns"></i>registro / procura no NameServer</span>
-    <span><i class="sw kr"></i>onde entra criptografia</span>
+    <span><i class="sw ns"></i>bind / lookup no NameServer</span>
   </div>
 </section>
 
-<section>
-  <h2>2. Quem faz o quê</h2>
-  <div class="tablewrap">
-  <table>
-    <thead><tr><th>Peça</th><th>Função</th><th>O que guarda (estado)</th><th>Fala com</th></tr></thead>
+<section id="camadas">
+  <h2>3. Distribuição vertical × horizontal</h2>
+  <div class="grid2">
+    <div class="card"><h3>Vertical = camadas diferentes</h3>
+      <p>Cada camada tem <strong>uma função</strong>: Cliente (tela), Gateway (intermediário), Controle (regras: sessão, saldo, trava), Dados (o cofre: contas e extratos). Lembra o MVC do enunciado: Cliente ≈ View, Controle ≈ Controller, Dados ≈ Model.</p>
+      <p>Camadas diferentes conversam por <strong>gRPC</strong>, achando o endereço no NameServer.</p></div>
+    <div class="card"><h3>Horizontal = réplicas da mesma camada</h3>
+      <p>Várias cópias do Controle no canal <code>"Controle"</code> e várias do Dados no canal <code>"Dados"</code>. Se uma cai, as outras continuam.</p>
+      <p>Cada canal tem <strong>endereço multicast próprio</strong> (Dados 239.8.8.8:45588, Controle 239.8.8.9:45589) e <strong>estado próprio</strong>: o Controle não guarda saldos, o Dados não sabe quem está logado (o enunciado pede isso).</p>
+      <p class="code"><span class="ref">ServidorDados.java:60</span><span class="ref">ServidorControle.java:86</span> (connect no canal)</p></div>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Peça</th><th>Função</th><th>Estado que guarda</th><th>Arquivo</th></tr></thead>
     <tbody>
-      <tr><td>Cliente</td><td>A tela. Pede login, mostra saldo, extrato, faz transferência. Mostra o montante no rodapé.</td><td>Nada (só o ID de quem logou)</td><td>Gateway, por gRPC</td></tr>
-      <tr><td>Gateway</td><td>Intermediário. Recebe o pedido do cliente e repassa: <code>requisitaTransferencia()</code>, nunca <code>transfere()</code>.</td><td>Nada</td><td>Clientes e Controle0, por gRPC</td></tr>
-      <tr><td class="tag-c">Controle</td><td>As regras do banco: confere login, trava as duas contas (lock), decide se pode transferir.</td><td>Quem está logado agora</td><td>Gateway e Dados0 por gRPC; as outras réplicas de Controle por JGroups</td></tr>
-      <tr><td class="tag-d">Dados</td><td>O “cofre”: cria contas sem duplicar nome, aplica débito e crédito, monta o extrato, salva em disco.</td><td>Contas, senhas (hash), saldos, extratos, contador de ID</td><td>Controle0 por gRPC; as outras réplicas de Dados por JGroups</td></tr>
-      <tr><td>NameServer</td><td>Lista telefônica: um serviço gRPC pequeno, feito por nós, com <code>registrar</code> e <code>buscar</code>. Traduz um nome (“Banco”) em endereço:porta.</td><td>Os 3 nomes registrados</td><td>Todo mundo, só para registrar ou procurar</td></tr>
-    </tbody>
-  </table>
-  </div>
-  <p>O PDF exige isto: cada canal guarda <strong>só o que é da sua camada</strong>. O Controle não guarda saldos, e o Dados não sabe quem está logado.</p>
+      <tr><td>Cliente</td><td>Menus, transferência por nome com confirmação, extrato com saldo por linha, montante no rodapé</td><td>Só o token da sessão</td><td><code>cliente/ClienteCLI.java</code></td></tr>
+      <tr><td>Gateway</td><td>Só requisita ao Controle (<code>requisitaLogin</code>, <code>requisitaTransferencia</code>…); reenvia se o coordenador cair</td><td>Nada</td><td><code>gateway/Gateway.java</code></td></tr>
+      <tr><td>Controle</td><td>Login (cria sessão), confere saldo, trava as contas, reparte transferências</td><td>Sessões token → UID, versão</td><td><code>controle/ServidorControle.java</code></td></tr>
+      <tr><td>Dados</td><td>Cria contas sem duplicar nome, aplica transferências, extrato, montante</td><td>Contas, pedidos feitos, versão</td><td><code>dados/ServidorDados.java</code></td></tr>
+      <tr><td>NameServer</td><td>bind / lookup: nome → IP:porta</td><td>Os 3 nomes</td><td><code>nameserver/NameServer.java</code></td></tr>
+    </tbody></table></div>
 </section>
 
-<section>
-  <h2>3. Uma transferência, do clique até o disco</h2>
-  <p>Exemplo: a Ana (conta 1) manda $200 para o Bruno (conta 2).</p>
+<section id="transferencia">
+  <h2>4. Uma transferência, do clique até o disco</h2>
+  <p>Ana manda $200 para Bia. É o caminho que o professor mais pede para mostrar no código.</p>
   <ol class="steps">
-    <li>Na tela, a Ana busca “Bruno” e o banco devolve o ID dele (conta 2). Isso é a “chave PIX” do PDF.</li>
-    <li>A tela chama <code>banco.transferir(1, 200, 2)</code> no Gateway, por gRPC. O Gateway foi achado no NameServer pelo nome “Banco”.</li>
-    <li>O Gateway procura “Controle” no NameServer e chama <code>requisitaTransferencia(1, 200, 2)</code> no Controle0.</li>
-    <li><span class="where c">Controle</span>O Controle0 confere se a conta 1 está mesmo logada.</li>
-    <li><span class="where c">Controle</span>O Controle0 trava as duas contas, <strong>sempre a de menor ID primeiro</strong> (1, depois 2). Assim duas transferências cruzadas (1→2 e 2→1) nunca ficam esperando uma pela outra (deadlock).</li>
-    <li><span class="where d">Dados</span>O Controle0 chama o Dados0 por gRPC. O Dados0 confere se a conta 1 tem saldo ≥ 200 e manda a operação para <strong>todas</strong> as réplicas de Dados pelo JGroups (RpcDispatcher). O protocolo SEQUENCER garante que todas aplicam na mesma ordem.</li>
-    <li><span class="where d">Dados</span>Cada réplica faz −200 na conta 1, +200 na conta 2, anota no extrato das duas e salva no disco.</li>
-    <li><span class="where c">Controle</span>O Controle0 destrava as contas.</li>
-    <li>A resposta volta pelo mesmo caminho: Dados0 → Controle0 → Gateway → tela, que mostra “Transferência feita”. O rodapé continua em $3.000,00, porque o dinheiro só mudou de lugar.</li>
+    <li><span class="where g">Cliente</span>Ana digita o nome “Bia”; a busca devolve o UID. O Cliente gera o <strong>número do pedido</strong> (UUID) e pede confirmação s/n. <span class="ref">ClienteCLI.java:229</span></li>
+    <li><span class="where g">Gateway</span><code>requisitaTransferencia</code>: faz lookup("Controle") e chama o coordenador. Se ele não responder, procura de novo e <strong>reenvia o mesmo pedido</strong> (até 8 vezes, 2 s entre elas). <span class="ref">Gateway.java:105</span><span class="ref">Gateway.java:117</span></li>
+    <li><span class="where c">Controle0</span><code>transferir</code>: confere a sessão (token → UID). Escolhe quem executa em <strong>rodízio</strong>: <code>numero % membros.size()</code>. Se for ele mesmo, executa; senão repassa com <code>callRemoteMethod(escolhido, "executarTransferencia", …)</code> e flag <strong>OOB</strong>. Ele espera e <strong>ele mesmo responde</strong> ao Gateway. <span class="ref">ServidorControle.java:222</span><span class="ref">:231</span><span class="ref">:242</span></li>
+    <li><span class="where c">Réplica escolhida</span><code>executarTransferencia</code>: trava as duas contas <strong>na ordem do UID</strong> (<code>tryLock</code> 30 s). Dentro da trava: pergunta ao Dados se o pedido <strong>já foi feito</strong>, confere o <strong>saldo</strong>, pede a transferência ao Dados. No <code>finally</code>, destrava sempre. <span class="ref">ServidorControle.java:268</span><span class="ref">:279–288</span><span class="ref">:298</span><span class="ref">:309–312</span></li>
+    <li><span class="where d">Dados0</span><code>transferir</code> → <code>replicar</code>: <code>callRemoteMethods(null, "aplicarTransferencia", …, SYNC)</code> manda para <strong>todas</strong> as réplicas e espera todas. O SEQUENCER põe na mesma ordem em todas. <span class="ref">ServidorDados.java:190</span><span class="ref">:204</span></li>
+    <li><span class="where d">Cada réplica do Dados</span><code>aplicarTransferencia</code>: ignora se o pedido é repetido; confere saldo de novo; debita, credita, anota no extrato, guarda o número do pedido, <code>versao++</code> e <strong>salva no disco</strong>. <span class="ref">ServidorDados.java:220</span></li>
+    <li>A resposta volta: Dados0 → réplica do Controle → Controle0 → Gateway → Cliente. O rodapé continua $3.000,00: o dinheiro só mudou de lugar.</li>
   </ol>
-  <p>Já <strong>consultar saldo</strong> é mais curto: leitura não muda nada, então basta a resposta de uma réplica qualquer, a primeira que responder.</p>
+  <p><strong>Leituras</strong> (saldo, extrato, busca por nome): o Controle chama o coordenador do Dados, que responde com o que tem na memória (leitura local, sem coordenação). Como cada escrita só termina depois que <strong>todas</strong> as réplicas aplicaram (SYNC), qualquer réplica tem o mesmo valor.</p>
 </section>
 
-<section>
-  <h2>4. Quando algo cai (tolerância a falhas)</h2>
+<section id="perguntas">
+  <h2>5. Perguntas prováveis, com resposta curta</h2>
+  <p>As com fundo âmbar são as que tocam um ponto fraco: vale ensaiar a resposta.</p>
+
+  <div class="qgroup"><h3>Arquitetura</h3>
+    <div class="qa"><div class="q">Onde está a distribuição vertical e a horizontal?</div>
+      <div class="a">Vertical: as camadas Cliente → Gateway → Controle → Dados, cada uma com uma função, ligadas por gRPC. Horizontal: as réplicas dentro de cada camada, no mesmo canal JGroups (“Controle”, “Dados”).</div></div>
+    <div class="qa"><div class="q">Como o Cliente acha o Gateway? E o Controle acha o Dados?</div>
+      <div class="a">Pelo NameServer (serviço gRPC nosso, porta 50050). O Gateway faz <code>bind("Banco")</code>; o Cliente faz <code>lookup("Banco")</code>. O coordenador de cada canal faz <code>bind("Controle")</code> / <code>bind("Dados")</code>, e quem precisa faz lookup. Em outro PC: <code>-Dnameserver=IP:50050</code>.</div>
+      <div class="code"><span class="ref">NomesRpc.java:33</span> registrar <span class="ref">NomesRpc.java:63</span> buscar <span class="ref">Gateway.java:63</span></div></div>
+    <div class="qa"><div class="q">Por que gRPC?</div>
+      <div class="a">O enunciado deixa escolher (RMI, gRPC ou WebService). O gRPC tem o contrato num arquivo (<code>banco.proto</code>) e o Maven gera o código Java; funciona em qualquer sistema e é rápido (HTTP/2, mensagens binárias).</div></div>
+    <div class="qa"><div class="q">O Gateway executa alguma operação?</div>
+      <div class="a">Não. Ele só <strong>requisita</strong> ao Controle: <code>requisitaLogin</code>, <code>requisitaTransferencia</code>… Quem decide (sessão, saldo) é o Controle. Ele também gera o número do pedido se o Cliente não mandou, e reenvia se o coordenador cair.</div>
+      <div class="code"><span class="ref">Gateway.java:81</span><span class="ref">Gateway.java:105</span></div></div>
+    <div class="qa"><div class="q">Por que o estado de cada canal é diferente?</div>
+      <div class="a">O enunciado pede: cada camada guarda só o que é da sua função. Controle: sessões (quem está online). Dados: contas, extratos e números de pedidos já feitos.</div></div>
+  </div>
+
+  <div class="qgroup"><h3>Coordenador e balanceamento</h3>
+    <div class="qa"><div class="q">O coordenador do Controle repassa tarefas? Onde e como?</div>
+      <div class="a">Sim, as <strong>transferências</strong> (a operação pesada, que trava contas). Em <code>transferir</code> ele conta as transferências e escolhe <code>membros.get(numero % membros.size())</code>, um rodízio entre as réplicas, ele incluso. Repassa com <code>despachante.callRemoteMethod(escolhido, "executarTransferencia", …)</code>, espera o resultado e <strong>ele mesmo responde</strong> ao Gateway (DICA da pág. 5). Login, saldo e extrato ele atende direto (são rápidos). Nos logs: <code>[balanceamento] transferência #3 repassada para …</code>.</div>
+      <div class="code"><span class="ref">ServidorControle.java:222</span><span class="ref">:231</span><span class="ref">:242</span></div></div>
+    <div class="qa"><div class="q">Por que o repasse usa a flag OOB?</div>
+      <div class="a">OOB = “fora da fila”. A réplica escolhida fica esperando a trava, e quem concede a trava é o coordenador, <strong>pelo mesmo canal</strong>. Mensagens normais de um remetente são entregues uma de cada vez, em ordem: a mensagem “trava concedida” ficaria presa atrás do pedido de repasse, e as duas esperariam para sempre. Com OOB o pedido não bloqueia a fila.</div>
+      <div class="code"><span class="ref">ServidorControle.java:246</span></div></div>
+    <div class="qa"><div class="q">E se a réplica escolhida cair no meio?</div>
+      <div class="a">O coordenador recebe um erro (SuspectedException) e executa <strong>ele mesmo, com o mesmo número de pedido</strong>. Se a réplica chegou a transferir, o Dados reconhece o número e não repete. A trava que ela segurava é liberada quando ela sai da View.</div>
+      <div class="code"><span class="ref">ServidorControle.java:253</span></div></div>
+    <div class="qa"><div class="q">E se o coordenador cair? Onde está o rebind?</div>
+      <div class="a">O JGroups manda uma View nova e o próximo da lista vira coordenador. No <code>viewAccepted</code>, quem agora é o 1º da View chama <code>registrar</code> no NameServer, sobrescrevendo o endereço antigo (rebind). Por segurança, o coordenador também reconfirma o registro a cada 5 s. Enquanto isso, o Gateway tenta de novo (até 8 × 2 s ≈ 16 s).</div>
+      <div class="code"><span class="ref">ServidorDados.java:293</span> viewAccepted <span class="ref">RegistroNoNameServer.java:53</span> mudouAView <span class="ref">RegistroNoNameServer.java:35</span> souCoordenador</div></div>
+  </div>
+
+  <div class="qgroup"><h3>Travas (lock distribuído)</h3>
+    <div class="qa"><div class="q">Como funcionam as travas? Onde estão no código?</div>
+      <div class="a">Usamos o <code>LockService</code> do JGroups com o protocolo <code>CENTRAL_LOCK2</code> (só no XML do Controle). Cada conta tem uma trava com o nome do seu UID: <code>travas.getLock(uid)</code>. O coordenador do canal guarda a tabela de travas e concede por ordem de chegada. Travamos com <code>tryLock(30 s)</code> e destravamos no <code>finally</code>, então destrava mesmo se der erro.</div>
+      <div class="code"><span class="ref">ServidorControle.java:279–288</span> travar <span class="ref">:309–312</span> destravar <span class="ref">jgroups-controle.xml</span> CENTRAL_LOCK2</div></div>
+    <div class="qa"><div class="q">Como evitam deadlock?</div>
+      <div class="a">Sempre travamos <strong>primeiro a conta de menor UID</strong>. Ana→Bia e Bia→Ana ao mesmo tempo tentam a mesma conta primeiro: uma espera a outra, e ninguém fica segurando uma e esperando a outra. É a DICA do enunciado. Além disso, o <code>tryLock</code> tem limite de 30 s.</div>
+      <div class="code"><span class="ref">ServidorControle.java:279</span> <code>origemPrimeiro = uidOrigem.compareTo(uidDestino) &lt; 0</code></div></div>
+    <div class="qa"><div class="q">Por que a trava fica no Controle e não no Dados?</div>
+      <div class="a">Quem <strong>decide</strong> se pode transferir (confere o saldo) é o Controle. Conferir e transferir precisam estar dentro da mesma trava, senão duas réplicas podiam ver “tem saldo” ao mesmo tempo. O Dados ainda confere o saldo de novo dentro do <code>aplicarTransferencia</code> (2ª proteção).</div></div>
+    <div class="qa"><div class="q">E se o servidor que segura a trava cair?</div>
+      <div class="a">O CENTRAL_LOCK2 libera as travas de quem sai da View. Se o próprio coordenador (dono da tabela) cair, o novo pergunta a todos quais travas existiam e reconstrói a tabela.</div></div>
+    <div class="qa warn"><div class="q">Por que JGroups 5.3.24 e não a versão mais nova?</div>
+      <div class="a">O <code>LockService</code> e o <code>CENTRAL_LOCK</code> foram removidos a partir da 5.4. O 5.3.24 é o último que tem (e é igual ao exemplo do professor). O autor do JGroups desaconselha locks distribuídos porque, numa partição de rede, cada lado teria o seu coordenador de travas. Sabemos dessa limitação; partição é opcional no enunciado.</div></div>
+  </div>
+
+  <div class="qgroup"><h3>Ordem, consistência e montante</h3>
+    <div class="qa"><div class="q">Como garantem que todas as réplicas ficam iguais?</div>
+      <div class="a">Toda escrita é um <code>callRemoteMethods(null, …, SYNC)</code>: executa em <strong>todas</strong> e espera todas. O <code>SEQUENCER</code> garante a <strong>mesma ordem</strong> em todas. As conferências (nome repetido, saldo) ficam <strong>dentro</strong> do <code>aplicar*</code>, então todas decidem igual. A hora do extrato é marcada <strong>uma vez</strong> por quem pede e vai junto, para não sair diferente em cada réplica.</div>
+      <div class="code"><span class="ref">ServidorDados.java:204</span> replicar <span class="ref">:212</span> aplicarCriarConta <span class="ref">:220</span> aplicarTransferencia</div></div>
+    <div class="qa"><div class="q">Como o SEQUENCER funciona?</div>
+      <div class="a">Quem quer enviar manda a mensagem ao coordenador (o sequenciador). Ele dá um número e faz o multicast. Todos entregam na ordem do número: <strong>ordem total</strong>. Se o coordenador cair, o próximo assume e reenvia o que estava pendente.</div></div>
+    <div class="qa"><div class="q">Como impedem conta duplicada?</div>
+      <div class="a">O <code>aplicarCriarConta</code> confere o nome <strong>dentro</strong>, em todas as réplicas, na mesma ordem. Se duas pessoas pedem “Ana” ao mesmo tempo, a primeira na ordem do SEQUENCER ganha em todas, e a segunda é recusada em todas. O SYNC espera <strong>todas</strong> responderem (“acordo de todos”).</div>
+      <div class="code"><span class="ref">ServidorDados.java:212</span></div></div>
+    <div class="qa"><div class="q">Como é gerado o UID?</div>
+      <div class="a"><code>UUID.randomUUID()</code> na réplica que recebe o pedido, uma única vez; o UID vai dentro do RPC, e todas as réplicas usam o mesmo. São 122 bits aleatórios: a chance de repetir é desprezível. O enunciado aceita UUID. Como o UID vai para o disco, o mesmo cliente é reconhecido ao sair e voltar.</div>
+      <div class="code"><span class="ref">ServidorDados.java:182</span></div></div>
+    <div class="qa"><div class="q">Para que serve o número do pedido (id_pedido)?</div>
+      <div class="a">O sistema <strong>reenvia</strong> pedidos (Gateway, coordenador que refaz, Cliente que oferece reenviar). Se a transferência foi feita mas a resposta se perdeu, o reenvio debitaria duas vezes. Cada transferência leva um número único; o Dados guarda os números feitos e não executa o mesmo duas vezes (idempotência). O Controle pergunta <code>pedidoJaFeito</code> <strong>antes</strong> de conferir o saldo.</div>
+      <div class="code"><span class="ref">ServidorControle.java:298</span><span class="ref">ServidorDados.java:220</span></div></div>
+    <div class="qa"><div class="q">Como o montante é calculado e por que sempre bate?</div>
+      <div class="a">Soma dos saldos de todas as contas, comparada com nº de contas × $1.000,00. Dinheiro só nasce na abertura de conta; a transferência debita e credita no mesmo método, de uma vez (<code>synchronized</code>), em todas as réplicas. No teclado de cada réplica do Dados, o comando <code>montante</code> mostra o valor <strong>dela</strong>: dá para provar que é igual em todas.</div>
+      <div class="code"><span class="ref">ServidorDados.java:269</span><span class="ref">Conta.java:10</span> SALDO_INICIAL</div></div>
+    <div class="qa warn"><div class="q">Leitura: de qual réplica vem? O barema fala em “primeira resposta ou maioria”.</div>
+      <div class="a">Vem do coordenador do Dados (uma réplica, leitura local), o que equivale à “primeira resposta”. Não precisa de maioria porque cada escrita só termina depois que todas aplicaram (SYNC): todas têm o mesmo valor. O custo: o coordenador do Dados atende todas as leituras.</div></div>
+  </div>
+
+  <div class="qgroup"><h3>Estado, disco e religar</h3>
+    <div class="qa"><div class="q">Onde está o <code>sincronizaEstadoDaReplica()</code>?</div>
+      <div class="a">Nos dois servidores. É chamado dentro do <code>viewAccepted</code> (numa thread à parte, porque espera respostas do próprio canal) e também ao ligar. Ele espera o quórum, compara as versões e copia o estado com <code>getState</code>.</div>
+      <div class="code"><span class="ref">ServidorDados.java:74</span><span class="ref">ServidorControle.java:103</span><span class="ref">Quorum.java:79</span> tentar</div></div>
+    <div class="qa"><div class="q">Como uma réplica nova recebe o estado?</div>
+      <div class="a"><code>canal.getState(fonte, 10000)</code>: o JGroups chama <code>getState</code> na fonte (escreve contas, pedidos feitos e versão) e <code>setState</code> na nova (lê e substitui). A fonte é uma réplica pronta (o coordenador) ou, ao religar tudo, a de maior versão.</div>
+      <div class="code"><span class="ref">ServidorDados.java:303</span> getState <span class="ref">:311</span> setState <span class="ref">Quorum.java:114</span> copiarDe</div></div>
+    <div class="qa"><div class="q">Quando e como salvam em disco?</div>
+      <div class="a">Depois de <strong>cada escrita</strong> (conta, transferência, login, logout), o estado inteiro, com serialização Java em <code>estado/dados-N.bin</code> e <code>estado/controle-N.bin</code>. Grava num <code>.tmp</code> e depois renomeia: se o PC desligar no meio, o arquivo antigo continua inteiro. É o mesmo conteúdo do getState.</div>
+      <div class="code"><span class="ref">Disco.java:28</span><span class="ref">ServidorDados.java:104</span></div></div>
+    <div class="qa"><div class="q">Desligou tudo e religou. Como sabem quem é o mais atual?</div>
+      <div class="a">Cada réplica tem uma <strong>versão</strong>: quantas escritas já aplicou (igual em todas, graças à ordem total). Ao ligar, a réplica fica “não pronta”: não se registra no NameServer e recusa pedidos. Quando há pelo menos 2 réplicas (<code>-Dbanco.quorum</code>), todas perguntam a versão umas das outras (<code>minhaVersao</code>), e todas copiam da maior. Só então o login é liberado. Se já havia alguém pronto, quem chega copia dele.</div>
+      <div class="code"><span class="ref">Quorum.java:79</span><span class="ref">Quorum.java:126</span> recusa enquanto não pronta</div></div>
+    <div class="qa warn"><div class="q">O enunciado pede atualização incremental. Fizeram?</div>
+      <div class="a">Não: quem volta recebe o <strong>estado inteiro</strong>, o que deixa a réplica igual às outras (cumpre o barema “obter o estado do sistema”). O incremental seria guardar um caderno numerado das operações e mandar só as que faltam depois da versão da réplica; o pedido passaria pelo SEQUENCER para não perder operações no meio. Ficou como melhoria (está desenhado em <code>docs/passo7-disco-quorum.md</code>).</div></div>
+  </div>
+
+  <div class="qgroup"><h3>Rede e falhas</h3>
+    <div class="qa"><div class="q">Por que UDP e não TCP?</div>
+      <div class="a">O UDP permite <strong>multicast</strong>: um envio chega a todas as réplicas. O UDP perde pacotes, mas o JGroups resolve com NAKACK2 e UNICAST3 (reenvio). Se o laboratório bloquear multicast, há a reserva TCP + TCPPING: <code>-Dbanco.xml.dados=jgroups-banco-tcp.xml</code>.</div></div>
+    <div class="qa"><div class="q">Como detectam que um servidor caiu?</div>
+      <div class="a"><code>FD_SOCK2</code>: cada membro mantém uma conexão com o vizinho; processo morto = conexão fecha = suspeita na hora. <code>FD_ALL3</code>: batimentos periódicos, para processo travado ou cabo solto. <code>VERIFY_SUSPECT2</code> confirma (1,5 s) antes de tirar da View.</div></div>
+    <div class="qa warn"><div class="q">E se o NameServer cair?</div>
+      <div class="a">É um ponto único de falha (o enunciado define um NameServer). Quem já tem a conexão continua funcionando. Quando ele volta, os coordenadores e o Gateway se registram de novo sozinhos em até 5 s, e os clientes refazem o lookup.</div></div>
+  </div>
+</section>
+
+<section id="xml">
+  <h2>6. O XML linha a linha</h2>
+  <p>O arquivo lista os protocolos <strong>de baixo para cima</strong>: o primeiro (UDP) fica junto da rede, o último (STATE_TRANSFER) junto do nosso código. Uma mensagem enviada desce a pilha; na réplica que recebe, sobe. Base: o <code>udp.xml</code> padrão do JGroups. Em azul, o que acrescentamos. Arquivos: <code>jgroups-banco.xml</code> (Dados) e <code>jgroups-controle.xml</code> (Controle = o mesmo + CENTRAL_LOCK2).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Protocolo</th><th>Parâmetros</th><th>O que faz</th><th>Por que o banco precisa</th></tr></thead>
+    <tbody>
+      <tr class="extra"><td>UDP</td><td><code>bind_addr</code> (placa de rede; padrão: o IP da rede local); <code>mcast_addr</code>/<code>mcast_port</code> 239.8.8.8:45588 (Controle: .9:45589)</td><td>Transporte: manda os pacotes pela rede, com multicast</td><td>Um envio chega a todas as réplicas. Endereço diferente por canal: um canal não recebe o tráfego do outro</td></tr>
+      <tr class="sus"><td>RED</td><td>(padrão)</td><td>Random Early Drop: se a fila de envio está quase cheia, descarta cedo para não congestionar (o NAKACK2 recupera)</td><td>Veio do padrão. Com pouco tráfego quase não age: é candidato a sair (barema: evitar protocolo desnecessário)</td></tr>
+      <tr><td>PING</td><td>(padrão)</td><td>Descoberta: quem liga pergunta por multicast “quem está no grupo?”</td><td>A réplica que liga acha as outras e o coordenador</td></tr>
+      <tr><td>MERGE3</td><td><code>min_interval</code> 10 s, <code>max_interval</code> 30 s</td><td>De tempos em tempos os coordenadores se anunciam; se existirem dois subgrupos, junta numa View só</td><td>Depois de uma falha de rede, o grupo volta a ser um só</td></tr>
+      <tr><td>FD_SOCK2</td><td>(padrão)</td><td>Cada membro mantém uma conexão TCP com o vizinho (anel); se o processo morre, a conexão fecha</td><td>Detecta na hora a “falha por colapso” (processo fechado), que é o que o enunciado testa</td></tr>
+      <tr><td>FD_ALL3</td><td>(padrão: batimento a cada 8 s, suspeita após 40 s)</td><td>Todos mandam batimentos; quem fica calado vira suspeito</td><td>Pega o que o FD_SOCK2 não pega: processo travado, cabo solto</td></tr>
+      <tr><td>VERIFY_SUSPECT2</td><td><code>timeout</code> 1,5 s</td><td>Antes de expulsar um suspeito, confere se ele responde</td><td>Evita tirar da View uma réplica que só demorou</td></tr>
+      <tr><td>BARRIER</td><td>(padrão)</td><td>Segura as mensagens que chegam enquanto o estado é copiado</td><td>A cópia (getState) sai consistente, sem escrita no meio</td></tr>
+      <tr><td>pbcast.NAKACK2</td><td><code>xmit_interval</code> 0,5 s</td><td>Multicast confiável: numera as mensagens de cada remetente; quem nota um buraco pede reenvio; entrega na ordem do remetente</td><td>Nenhuma escrita se perde em réplica nenhuma (barema: multicast confiável)</td></tr>
+      <tr><td>UNICAST3</td><td><code>xmit_interval</code> 0,5 s</td><td>O mesmo para mensagens de um para um</td><td>Respostas dos RPCs, o repasse ao executor, a cópia do estado</td></tr>
+      <tr><td>pbcast.STABLE</td><td><code>desired_avg_gossip</code> 50 s, <code>max_bytes</code> 4M</td><td>Os membros contam o que já receberam; o que todos têm é apagado da memória de reenvio</td><td>Sem ele, a memória cresceria sem parar</td></tr>
+      <tr><td>pbcast.GMS</td><td><code>print_local_addr</code>, <code>join_timeout</code> 1 s</td><td>Membros: entrada, saída, View, coordenador (o 1º da lista)</td><td>A View é o que dispara o <code>viewAccepted</code>, o rebind e a sincronização</td></tr>
+      <tr><td>MFC / UFC</td><td><code>max_credits</code> 4M, <code>min_threshold</code> 0,4</td><td>Controle de fluxo por créditos (multicast / unicast): quem envia gasta créditos; o receptor devolve quando processa</td><td>Uma réplica lenta não é afogada de mensagens</td></tr>
+      <tr class="extra"><td>SEQUENCER</td><td>(padrão)</td><td>Ordem total: as mensagens passam pelo coordenador, que numera</td><td>Todas as réplicas aplicam as escritas na mesma ordem (barema: ordenação)</td></tr>
+      <tr><td>FRAG2</td><td><code>frag_size</code> 60K</td><td>Quebra mensagens maiores que 60 KB e remonta na chegada</td><td>Um pacote UDP tem no máximo ~64 KB; o estado inteiro (getState) pode passar disso</td></tr>
+      <tr><td>pbcast.STATE_TRANSFER</td><td>(padrão)</td><td>Permite <code>getState</code> / <code>setState</code></td><td>Réplica nova ou que volta copia o estado; quórum ao religar</td></tr>
+      <tr class="extra"><td>CENTRAL_LOCK2</td><td>só no Controle</td><td>Lock distribuído: o coordenador guarda a fila de travas</td><td>Exclusão mútua nas duas contas de uma transferência. Não entra no Dados (lá não é usado)</td></tr>
+    </tbody></table></div>
+  <p>Reserva para rede sem multicast: <code>jgroups-banco-tcp.xml</code> e <code>jgroups-controle-tcp.xml</code> trocam UDP + PING por <strong>TCP + TCPPING</strong> (lista de endereços em <code>-Djgroups.initial_hosts</code>) e usam <code>use_mcast_xmit="false"</code> no NAKACK2. O resto é igual.</p>
+</section>
+
+<section id="falhas">
+  <h2>7. Quando algo cai</h2>
   <div class="grid2">
-    <div class="card"><h3>Uma réplica comum cai</h3><p>O JGroups percebe e manda uma View nova sem ela. As outras continuam atendendo. Ninguém nota.</p></div>
-    <div class="card"><h3>O coordenador cai</h3><p>O próximo da View vira coordenador. No <code>viewAccepted</code> ele vê que agora é o primeiro e chama <code>registrar</code> no NameServer (sobrescreve o endereço antigo). A camada de cima passa a chamar ele.</p></div>
-    <div class="card"><h3>Uma réplica volta</h3><p>Ao entrar no canal, ela pede o estado ao coordenador (<code>getState</code> / <code>setState</code>) e recebe o que perdeu enquanto estava fora.</p></div>
-    <div class="card"><h3>Tudo desliga e religa</h3><p>Cada réplica lê o seu arquivo do disco. Espera-se um número mínimo de réplicas online, compara-se quem tem a versão mais nova, e só então o login é liberado.</p></div>
+    <div class="card"><h3>Uma réplica comum cai</h3><p>FD_SOCK2 percebe, sai uma View nova sem ela, as outras continuam. Se ela estava executando uma transferência repassada, o coordenador refaz com o mesmo número.</p></div>
+    <div class="card c"><h3>O coordenador cai</h3><p>O próximo da View assume, faz rebind no <code>viewAccepted</code>. O Gateway percebe a falha, faz lookup de novo e reenvia o mesmo pedido. O Cliente nem precisa logar de novo (as sessões estão em todas as réplicas).</p></div>
+    <div class="card"><h3>Quem segura a trava cai</h3><p>O CENTRAL_LOCK2 libera as travas de quem saiu da View; a próxima transferência segue.</p></div>
+    <div class="card d"><h3>Uma réplica volta</h3><p>Lê o seu disco, fica “não pronta”, vê que já há réplica pronta e copia o estado dela (<code>getState</code>). Depois fica pronta.</p></div>
+    <div class="card d"><h3>Tudo desliga e religa</h3><p>Cada uma lê o seu arquivo. A primeira espera (<code>Aguardando quórum: 1 de 2</code>, login bloqueado). Com 2, comparam a versão e copiam da maior. Vale para Dados e Controle.</p></div>
+    <div class="card w"><h3>O NameServer cai</h3><p>Ponto único de falha. Ao voltar, todos se registram de novo em até 5 s.</p></div>
   </div>
 </section>
 
-<section>
-  <h2>5. Onde entra a criptografia</h2>
-  <p>São três lugares, do mais fácil ao mais trabalhoso. Os dois primeiros já dão um bom extra para o relatório e conversam com a sua matéria de criptografia.</p>
+<section id="fracos">
+  <h2>8. Pontos fortes e fracos (vale para o relatório)</h2>
   <div class="grid2">
-    <div class="card k"><span class="lvl">Fácil · só Java</span><h3>Senha com hash + sal</h3><p>O Dados nunca guarda a senha em texto. Guarda <code>SHA-256(sal + senha)</code>, e no login compara os hashes. Se alguém ler o arquivo do disco, não vê as senhas.</p></div>
-    <div class="card k"><span class="lvl">Médio · só no XML</span><h3>SYM_ENCRYPT no JGroups</h3><p>Um protocolo a mais na pilha do XML. As mensagens entre réplicas viajam cifradas (AES). Todas as réplicas usam a mesma chave, guardada num <em>keystore</em>. Existe também o ASYM_ENCRYPT, em que o coordenador distribui a chave.</p></div>
-    <div class="card k"><span class="lvl">Extra · mais configuração</span><h3>gRPC com TLS</h3><p>Cifra a conversa cliente ↔ gateway. Usa certificados. Só vale a pena se sobrar tempo no fim.</p></div>
+    <div class="card d"><h3>Fortes</h3><ul class="plain">
+      <li>Pedido reenviado nunca é feito duas vezes (número do pedido).</li>
+      <li>Queda do coordenador no meio de uma transferência: refeita, dinheiro sai uma vez só.</li>
+      <li>Lock visível ao vivo (<code>-Dbanco.demora=5</code>), sem deadlock.</li>
+      <li>Balanceamento das transferências entre as réplicas do Controle.</li>
+      <li>Disco com gravação segura (.tmp + renomear) e quórum por versão ao religar.</li>
+      <li>Montante conferido no rodapé e em cada réplica.</li></ul></div>
+    <div class="card w"><h3>Fracos (e o que diríamos)</h3><ul class="plain">
+      <li>NameServer único: ponto único de falha.</li>
+      <li>CENTRAL_LOCK2 é depreciado e falha em partição de rede.</li>
+      <li>O coordenador do Dados atende todas as leituras e escritas: pode virar gargalo.</li>
+      <li>Quem volta recebe o estado inteiro, não só o que perdeu.</li>
+      <li>O quórum só vale para liberar no início (sem “partição primária”).</li>
+      <li>Senhas guardadas sem hash; sessões não expiram; RED no XML sem necessidade clara.</li></ul></div>
   </div>
 </section>
 
-<section>
-  <h2>6. A interface</h2>
-  <p>A sugestão é fazer primeiro a versão em texto (CLI), que é mais rápida e serve para testar tudo. Se der tempo, fazer uma janela simples em Java Swing com as mesmas funções. A parte distribuída não muda: a tela só chama o Gateway.</p>
-  <div class="screens">
-    <div class="win">
-      <div class="bar"><span>Banco Virtual · Entrar</span><span>— ▢ ✕</span></div>
-      <div class="body">
-        <div class="fld">ID da conta<div>1</div></div>
-        <div class="fld">Senha<div>••••••</div></div>
-        <div class="btns"><span class="btn p">Entrar</span><span class="btn">Abrir conta</span></div>
-      </div>
-      <div class="ft">Montante do banco: $3.000,00 · 3 contas</div>
-    </div>
-    <div class="win">
-      <div class="bar"><span>Olá, Ana (conta 1)</span><span>— ▢ ✕</span></div>
-      <div class="body">
-        <div class="fld">Saldo</div>
-        <div class="big">$ 800,00</div>
-        <div class="btns"><span class="btn">Transferir</span><span class="btn">Extrato</span><span class="btn">Buscar por nome</span><span class="btn">Sair</span></div>
-      </div>
-      <div class="ft">Montante do banco: $3.000,00 · 3 contas</div>
-    </div>
-  </div>
-  <pre class="cli">=== Banco Virtual ===   logada: Ana (conta 1)
-1) Ver saldo
-2) Transferir
-3) Extrato
-4) Buscar cliente por nome
-0) Sair
-> 2
-Para quem (nome)? Bruno   → conta 2
-Valor? 200
-Transferência feita. Saldo: $ 800,00
------------------------------------------------
-[debug] Montante do banco: $3.000,00 (3 contas × $1.000,00)</pre>
+<section id="demo">
+  <h2>9. Demonstração em vários computadores</h2>
+  <p>Tudo pelo terminal (Git Bash no Windows), na pasta do projeto, com o <code>target/banco.jar</code> gerado. Em cada PC, uma pasta própria (o <code>estado/</code> fica nela).</p>
+<pre class="cli"># PC 1 (anote o IP dele, ex.: 192.168.0.10)
+./banco.sh nameserver
+
+# Qualquer PC: réplicas (em PCs diferentes, todas podem usar -Dbanco.replica=1;
+# no MESMO PC, números diferentes: 1, 2, 3...)
+./banco.sh dados     -Dnameserver=192.168.0.10:50050 -Dbanco.replica=1
+./banco.sh controle  -Dnameserver=192.168.0.10:50050 -Dbanco.replica=1
+./banco.sh gateway   -Dnameserver=192.168.0.10:50050
+./banco.sh cliente   -Dnameserver=192.168.0.10:50050
+
+# Se as réplicas não se acharem (multicast bloqueado): versão TCP
+./banco.sh dados -Dnameserver=192.168.0.10:50050 -Dbanco.xml.dados=jgroups-banco-tcp.xml \
+  -Djgroups.bind_addr=MEU_IP -Djgroups.initial_hosts="IP1[7800],IP2[7800],IP3[7800]"
+./banco.sh controle -Dnameserver=192.168.0.10:50050 -Dbanco.xml.controle=jgroups-controle-tcp.xml \
+  -Djgroups.bind_addr=MEU_IP -Djgroups.initial_hosts="IP1[7900],IP2[7900],IP3[7900]"
+
+# Fim: em cada PC
+./banco.sh parar</pre>
+  <h3>Testes que o professor costuma fazer (e o que mostrar)</h3>
+  <ul class="plain">
+    <li><strong>Matar o coordenador do Controle durante uma transferência</strong> (com <code>-Dbanco.demora=5</code>): Gateway mostra “tentativa 2/8”, o Cliente recebe a resposta, o extrato mostra o dinheiro saindo uma vez.</li>
+    <li><strong>Duas pessoas transferindo da mesma conta ao mesmo tempo:</strong> num Controle aparece <code>[lock] … esperando travas</code> enquanto o outro mostra <code>travei</code>.</li>
+    <li><strong>Montante em todos os membros:</strong> digitar <code>montante</code> na janela de cada réplica do Dados: mesmo valor e mesma versão.</li>
+    <li><strong>Desligar tudo e religar em outra ordem</strong> (a desatualizada primeiro): ela mostra “Aguardando quórum”, o login fica bloqueado, e ao chegar a 2ª ela copia a versão maior.</li>
+    <li><strong>Conta repetida:</strong> abrir “Ana” duas vezes: “Já existe conta com o nome Ana”.</li>
+    <li><strong>Saldo negativo:</strong> transferir mais do que tem: “Saldo insuficiente”.</li>
+  </ul>
 </section>
 
-<section>
-  <h2>7. Os arquivos Java que vão existir</h2>
-  <p>Não precisa decorar agora. Serve para ver que cada peça do desenho vira uma classe principal.</p>
-<pre class="files">src/main/proto/                <span class="cm">// os “contratos” gRPC (o Maven gera o Java)</span>
-  banco.proto               <span class="cm">// serviço que o cliente enxerga</span>
-  controle.proto            <span class="cm">// serviço do Controle</span>
-  dados.proto               <span class="cm">// serviço do Dados</span>
-  nomes.proto               <span class="cm">// registrar / buscar do NameServer</span>
-src/main/java/banco/
-  comum/
-    Conta.java            <span class="cm">// id, nome, hash da senha, saldo</span>
-    Transacao.java        <span class="cm">// uma linha do extrato</span>
-  cliente/ClienteCLI.java   <span class="cm">// a tela (depois, talvez ClienteGUI.java)</span>
-  gateway/Gateway.java      <span class="cm">// registrar("Banco")</span>
-  nomes/NameServer.java     <span class="cm">// a “lista telefônica”</span>
-  controle/ServidorControle.java <span class="cm">// canal "Controle" + lock</span>
-  dados/ServidorDados.java  <span class="cm">// canal "Dados" + disco</span>
-src/main/resources/
-  banco.xml                 <span class="cm">// pilha de protocolos do JGroups (entregável!)</span>
-LEIAME.txt  ·  executar.sh  ·  relatorio.pdf</pre>
-</section>
-
-<section>
-  <h2>8. Ordem de construção</h2>
-  <p>Cada passo funciona sozinho antes de ir para o próximo. A meta é terminar em 08/dez, com folga para a entrega em 11/dez.</p>
-  <div class="weeks">
-    <div class="card"><h3>Semana 1 <span>20 a 26/nov · aprender JGroups</span></h3>
-      <ol><li>Duas instâncias no mesmo canal, imprimindo a View</li><li>Derrubar o coordenador e ver quem assume</li><li>getState / setState com uma lista simples</li><li>RpcDispatcher: chamar um método em todas</li><li>Canal Dados: contas em memória, replicadas</li></ol></div>
-    <div class="card"><h3>Semana 2 <span>27/nov a 03/dez · ligar as camadas</span></h3>
-      <ol start="6"><li>gRPC: Cliente → Gateway → Controle → Dados</li><li>Abrir conta, login, saldo, busca por nome, extrato</li><li>Transferência com lock e ID único</li><li>Montante no rodapé + registrar de novo quando o coordenador muda</li></ol></div>
-    <div class="card"><h3>Semana 3 <span>04 a 08/dez · robustez e entrega</span></h3>
-      <ol start="10"><li>Salvar em disco e religar tudo</li><li>Ajustar e justificar o XML; testar em 2 computadores</li><li>Senha com hash; SYM_ENCRYPT</li><li>LEIAME, script, relatório (+ GUI se sobrar)</li></ol></div>
-  </div>
-</section>
-
-<section>
-  <h2>9. Glossário para consulta</h2>
+<section id="glossario">
+  <h2>10. Glossário</h2>
   <dl class="gloss">
     <dt>Réplica</dt><dd>Uma cópia do mesmo servidor rodando em outro processo ou computador.</dd>
-    <dt>Cluster / canal</dt><dd>O grupo de réplicas. No JGroups, quem entra com o mesmo nome (ex.: “Dados”) está no mesmo grupo.</dd>
-    <dt>JChannel</dt><dd>O objeto Java que conecta o programa ao cluster: <code>connect</code>, <code>send</code>, <code>close</code>.</dd>
-    <dt>View</dt><dd>A lista de quem está no grupo agora. Chega no método <code>viewAccepted</code> sempre que alguém entra ou sai.</dd>
-    <dt>Coordenador</dt><dd>O primeiro da View. Se cair, o segundo assume sozinho.</dd>
-    <dt>Estado</dt><dd>Os dados que a réplica tem na memória (contas, extratos…). Uma réplica nova copia o estado do coordenador.</dd>
-    <dt>RpcDispatcher</dt><dd>Ferramenta do JGroups para chamar um método Java em todas as réplicas do canal e juntar as respostas.</dd>
-    <dt>gRPC</dt><dd>Jeito de chamar um método de um programa que está em outro computador, como se fosse local. O “contrato” fica num arquivo <code>.proto</code>, e o Maven gera o código Java a partir dele.</dd>
-    <dt>NameServer</dt><dd>O “catálogo”: guarda nome → endereço:porta. Aqui é um serviço gRPC nosso.</dd>
-    <dt>Lock</dt><dd>Trava. Enquanto uma transferência mexe nas contas 1 e 2, nenhuma outra mexe nelas.</dd>
-    <dt>Deadlock</dt><dd>Dois esperando um pelo outro para sempre. Evitado travando sempre na mesma ordem (menor ID primeiro).</dd>
-    <dt>SEQUENCER</dt><dd>Protocolo do JGroups que faz todas as réplicas receberem as mensagens na mesma ordem (ordem total).</dd>
-    <dt>Quorum / maioria</dt><dd>Esperar resposta de mais da metade das réplicas antes de considerar a operação feita.</dd>
-    <dt>Serialização</dt><dd>Transformar um objeto Java em bytes, para mandar pela rede ou salvar em arquivo.</dd>
+    <dt>Cluster / canal</dt><dd>O grupo de réplicas. Quem faz <code>connect("Dados")</code> entra no mesmo grupo.</dd>
+    <dt>View</dt><dd>A lista de quem está no grupo agora. Chega no <code>viewAccepted</code> sempre que alguém entra ou sai.</dd>
+    <dt>Coordenador</dt><dd>O 1º da View. Se cair, o 2º assume sozinho.</dd>
+    <dt>RpcDispatcher</dt><dd>Chama um método Java em todas as réplicas (<code>callRemoteMethods</code>) ou numa só (<code>callRemoteMethod</code>) e junta as respostas.</dd>
+    <dt>SYNC</dt><dd>Opção do RPC: espera as respostas (todas, no nosso caso) antes de continuar.</dd>
+    <dt>OOB</dt><dd>“Out of band”: mensagem entregue fora da fila normal, sem esperar as anteriores.</dd>
+    <dt>Ordem total</dt><dd>Todos recebem as mensagens na mesma ordem (SEQUENCER).</dd>
+    <dt>Lock / trava</dt><dd>Enquanto uma transferência mexe em duas contas, nenhuma outra mexe nelas.</dd>
+    <dt>Deadlock</dt><dd>Dois esperando um pelo outro para sempre. Evitado travando sempre na mesma ordem (menor UID primeiro).</dd>
+    <dt>Idempotência</dt><dd>Fazer o mesmo pedido duas vezes tem o mesmo efeito que uma vez (número do pedido).</dd>
+    <dt>Versão</dt><dd>Contador de escritas de cada réplica; a maior é a mais atual.</dd>
+    <dt>Quórum</dt><dd>Mínimo de réplicas online (padrão 2) para comparar versões ao religar.</dd>
+    <dt>bind / lookup</dt><dd>Registrar um nome no NameServer / procurar o endereço por um nome.</dd>
+    <dt>Serialização</dt><dd>Transformar objetos Java em bytes, para mandar pela rede ou salvar em arquivo.</dd>
   </dl>
 </section>
 
-<section class="notes" aria-hidden="true">
-  <h2>Anotações</h2>
-  <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div>
-</section>
-
 </div>
-</html>
+</body></html>
