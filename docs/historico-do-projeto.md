@@ -510,3 +510,61 @@ disso no teste em 2 computadores.
   recusado. A réplica 2 ficou com os mesmos saldos e montante $2000 OK, versão 3 nas duas.
 - **Para quem não usa IntelliJ:** `README.md` (o que ler) e `docs/O_QUE_FALTA.md`. A VM option
   `--sun-misc-unsafe-memory-access=allow` tira os avisos `WARNING: sun.misc.Unsafe` do protobuf. Vai no `banco.sh`.
+
+---
+
+## 21. banco.sh, LEIAME e XMLs TCP da Hemilly (09–10/dez)
+- **Branch `hemilly/leiame`** (09/dez), revisada e juntada na main em 10/dez. Trouxe:
+  - `banco.sh` (`nameserver | dados | controle | gateway | cliente | tudo`; usa o JRE de `jre-linux/` ou
+    `jre-windows/` se existir, senão o Java do sistema; já passa as VM options; o que vier depois do comando vai para a JVM);
+  - `docs/LEIAME.txt` (como compilar e rodar pelo terminal);
+  - XMLs de reserva **TCP + TCPPING** (`jgroups-banco-tcp.xml`, `jgroups-controle-tcp.xml`) para quando o multicast
+    UDP estiver bloqueado; escolhidos com `-Dbanco.xml.dados=...` / `-Dbanco.xml.controle=...`.
+- **Correções na revisão (10/dez):**
+  - `num_initial_members` não existe mais no `TCPPING` do JGroups 5.3.24: o servidor nem ligava. Tirado; testado com
+    2 cópias por TCP (Dados e Controle): se acharam.
+  - `banco.sh tudo` só conhecia terminais de Linux. Agora usa o **mintty** (a janela do Git Bash) no Windows e também o
+    `xfce4-terminal` (terminal do ambiente gráfico Xfce, comum em laboratórios Linux).
+  - LEIAME ajustado ao que o script faz de verdade (não compila sozinho; sem tela gráfica, rodar um por um).
+- **`./banco.sh parar`** (10/dez): encerra de uma vez os Java que rodam o `banco.jar` e as janelas do `tudo`
+  (Windows: pelo PowerShell; Linux: `pkill -f banco.jar`). IntelliJ e outros Java não são tocados.
+- **`.gitattributes`**: `*.sh` sempre com fim de linha do Linux (LF). Com o do Windows (CRLF), o bash do Linux
+  dá erro `/bin/bash^M: bad interpreter`.
+- **Entrega adiada para segunda (14/dez).**
+
+---
+
+## 22. Passo 7: disco + quórum ao religar (10/dez)
+- **O que o enunciado pede:** guardar o estado em disco (Dados **e** Controle); ao religar tudo, esperar um mínimo
+  de servidores, comparar quem tem o estado mais atual e só então permitir o login.
+- **Disco (`comum/Disco.java`):** cada réplica grava `estado/dados-N.bin` ou `estado/controle-N.bin`
+  (`-Dbanco.replica=N`, padrão 1; duas cópias no mesmo PC precisam de números diferentes).
+  - Grava **depois de cada escrita** (criar conta, transferência, login, logout), o estado inteiro: o **mesmo**
+    que vai no `getState` (um método só, `escreverEstado`, usado nos dois lugares).
+  - Grava num `.tmp` e depois **renomeia**: se o PC desligar no meio, o arquivo antigo continua inteiro.
+  - O Dados grava contas, `pedidosFeitos` e `versao`. O Controle grava as sessões e uma `versao` nova (conta logins/logouts).
+- **Quórum (`comum/Quorum.java`, o mesmo código no Dados e no Controle):**
+  - A réplica liga **não pronta**: lê o disco, entra no canal, abre a porta gRPC mas **recusa** os pedidos
+    (`Banco iniciando: aguardando réplicas`) e **não se registra** no NameServer. Pelo teclado, também não escreve.
+  - A cada 1 s pergunta a todos do canal (`callRemoteMethods`, método `minhaVersao`): "qual a sua versão e você já está pronta?"
+  - Se **alguém já está pronto**, o banco estava funcionando: copia dele (`getState(fonte)`), como antes.
+  - Se **ninguém está pronto** (religar geral): espera ter `-Dbanco.quorum` réplicas (padrão **2**, a maioria de 3),
+    escolhe a de **maior versão** (empate: a primeira da view) e todas copiam dela. Só então ficam prontas,
+    gravam no disco e o coordenador se registra no NameServer.
+  - O quórum só vale **para liberar no início**. Depois, se réplicas caírem, as que sobram continuam atendendo.
+- **`sincronizaEstadoDaReplica()` é invocado dentro do `viewAccepted()`**, como o enunciado pede (numa thread à parte,
+  porque ela espera respostas do próprio canal), e também ao ligar. Se já há um laço tentando, não abre outro.
+- **Por que tentar a cada 1 s** (e não só quando a view muda): se uma resposta se perder, a réplica não fica parada
+  esperando a próxima mudança de view.
+- **Uma réplica que ainda não está pronta não grava no disco:** ela poderia gravar uma mistura (estado velho +
+  escritas novas) com cara de versão nova.
+- **`banco.sh tudo`** agora abre **2 Dados e 2 Controles** (réplicas 1 e 2), para atingir o quórum padrão.
+- **Gateway:** quando desiste, a mensagem diz que o banco pode estar iniciando (aguardando réplicas).
+- **Testes (10/dez, por mim, com 3 réplicas do Dados e 2 do Controle, quórum 2):**
+  - réplica sozinha: `Aguardando quórum: 1 de 2` e escrita recusada; com a 2ª, as duas ficam prontas;
+  - **exemplo do enunciado:** a réplica 3 caiu na versão 3; as outras foram até a versão 5; tudo desligado; religada
+    **só a 3** → esperou e recusou escrita; religada a 1 → a 3 copiou a **versão 5** (conta nova e saldos novos), montante OK;
+  - os dois Controles derrubados e religados: o Cliente continuou logado e transferiu (sessão veio do disco);
+  - todos os Dados desligados e religados: versão 6, saldos iguais aos de antes;
+  - `-Dbanco.quorum=1`: uma réplica sozinha fica pronta.
+- **Parte 2 (incremental):** opcional, não feita. Quem volta recebe o estado inteiro (cumpre o enunciado).

@@ -123,7 +123,7 @@ public class Gateway extends BancoGrpc.BancoImplBase {
                 esquecerControle();
                 if (tentativa == TENTATIVAS) {
                     System.out.println("[gateway] desisti: o Controle não respondeu " + TENTATIVAS + " vezes");
-                    throw new IllegalStateException("O banco não está respondendo. Tente de novo em instantes.");
+                    throw new IllegalStateException("O banco não está respondendo (pode estar iniciando, aguardando réplicas). Tente de novo em instantes.");
                 }
                 System.out.println("[gateway] Controle não respondeu (" + motivo(falha) + "); procuro o coordenador"
                         + " de novo no NameServer e reenvio (tentativa " + (tentativa + 1) + "/" + TENTATIVAS + ")");

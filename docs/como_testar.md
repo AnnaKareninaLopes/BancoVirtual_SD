@@ -239,6 +239,33 @@ normalmente, a Ana continua logada, e o dinheiro saiu **uma** vez (conferir no e
 
 ---
 
+## 4f. Disco + quórum ao religar (passo 7)
+
+**Atenção (vale para todos os testes a partir de agora):** o quórum padrão é **2**. Uma réplica sozinha do Dados
+(ou do Controle) fica em `Aguardando quórum: 1 de 2` e o login fica bloqueado. Ou abra **2 cópias**, ou use
+`-Dbanco.quorum=1` (teste rápido). Duas cópias no mesmo PC precisam de **números diferentes**
+(`-Dbanco.replica=1`, `-Dbanco.replica=2`...), senão as duas usam o mesmo arquivo em `estado/`.
+No IntelliJ: duplicar a configuração (ex.: `Dados 1` e `Dados 2`), cada uma com o seu `-Dbanco.replica=N` nas VM options.
+O jeito mais fácil é o `banco.sh` (abaixo), que já faz isso.
+
+Tudo pelo **Git Bash**, na pasta do projeto. Depois de mudar o código: **package** antes (o `banco.sh` usa o `banco.jar`).
+Para cada `./banco.sh <algo>` sozinho, abra uma **janela nova do Git Bash** (no IntelliJ: aba Terminal → ⌄ → Git Bash).
+
+| # | O que fazer | O que deve aparecer |
+|---|---|---|
+| 0 | `./banco.sh parar` e apagar a pasta `estado/` (`rm -rf estado`) | começa do zero |
+| 1 | `./banco.sh tudo` | Dados 1: `Aguardando quórum: 1 de 2`; quando o Dados 2 abre: `Quórum atingido` e `Pronta: versão 0`. Igual nos Controles. Pasta `estado/` com `dados-1.bin`, `dados-2.bin`, `controle-1.bin`, `controle-2.bin` |
+| 2 | No Cliente: abrir conta Ana e Bia, entrar como Ana, transferir $100 para Bia | normal |
+| 3 | **Persistência:** `./banco.sh parar` e `./banco.sh tudo` de novo | Dados: `Lido do disco: 2 conta(s), versão 3`. No Cliente novo: entrar como Ana → saldo $900, extrato com a transferência, montante OK |
+| 4 | Com o `tudo` aberto: `./banco.sh dados -Dbanco.replica=3` (janela nova) | `Pronta: versão 3 (copiada de ..., o banco já estava funcionando)` |
+| 5 | Fechar o **Dados 3** (Ctrl+C). No Cliente: transferir $200 para Bia | Ana $700. O `estado/dados-3.bin` ficou com a versão **antiga** (3) |
+| 6 | `./banco.sh parar`. Abrir **só**: `./banco.sh nameserver` e `./banco.sh dados -Dbanco.replica=3` | Dados 3: `Lido do disco: ... versão 3` e `Aguardando quórum: 1 de 2`. Digitar `criar x 1` → `Réplica ainda não está pronta` |
+| 7 | Abrir `./banco.sh dados -Dbanco.replica=1` | Dados 3: `Quórum atingido ... Versão mais atual: 4` e `Pronta: versão 4 (copiada de ...)`. `listar` no Dados 3: Ana **$700** (o valor novo, não o antigo) |
+| 8 | **Sessão do Controle:** `./banco.sh parar`, `./banco.sh tudo`, entrar como Ana. Fechar os **dois** Controles (Ctrl+C) e reabrir: `./banco.sh controle -Dbanco.replica=1` e `./banco.sh controle -Dbanco.replica=2` | Controle: `Lido do disco: 1 sessão(ões)`. No Cliente (sem entrar de novo): `1` (Saldo) funciona: a sessão continuou valendo |
+| 9 | `./banco.sh dados -Dbanco.quorum=1` sozinho (com tudo fechado, só o NameServer) | fica pronta sozinha (quórum 1, para testes rápidos) |
+
+---
+
 ## 5. Pelo terminal, sem IntelliJ (Windows ou Linux)
 
 Útil para quem não usa IntelliJ, e é o jeito que vai ser usado no laboratório.

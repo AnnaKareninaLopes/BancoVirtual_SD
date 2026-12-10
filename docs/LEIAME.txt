@@ -141,14 +141,16 @@ Comandos disponíveis:
    ./banco.sh gateway
    ./banco.sh cliente
    ./banco.sh tudo        (inicia todos os componentes localmente)
+   ./banco.sh parar       (encerra todos os componentes deste PC e fecha
+                           as janelas abertas pelo "tudo")
 
 O que o script faz sozinho:
 - Escolhe o Java: usa o JRE do pacote (jre-linux/ no Linux, jre-windows/
   no Windows via Git Bash/Cygwin). Se não encontrar, mostra um AVISO e
   usa o Java instalado no sistema (se também não houver, mostra erro).
-- Usa target/banco.jar. Se ele não existir, compila com Maven; se o
-  Maven também não estiver instalado, mostra um erro pedindo para copiar
-  o target/banco.jar junto com o projeto.
+- Usa target/banco.jar. Se ele não existir, mostra um erro pedindo para
+  rodar "mvn clean package" (ou copiar o target/banco.jar junto com o
+  projeto).
 - Já passa as opções -Djava.net.preferIPv4Stack=true e
   --sun-misc-unsafe-memory-access=allow em todos os comandos.
 
@@ -161,15 +163,17 @@ a JVM. Exemplos:
    ./banco.sh gateway -Dnameserver=192.168.0.10:50050
 
 Sobre o comando "tudo":
-- Inicia 1 NameServer, 1 Servidor de Dados, 1 Servidor de Controle,
-  1 Gateway e 1 Cliente, nessa ordem.
-- Como o quórum padrão é 2 e o "tudo" sobe apenas 1 réplica de cada
-  servidor, use ./banco.sh tudo -Dbanco.quorum=1 para testes locais.
-- Com ambiente gráfico, cada componente abre em uma janela/aba própria
-  de terminal (gnome-terminal, konsole, xfce4-terminal ou xterm).
-- Sem ambiente gráfico (ex.: SSH), os servidores rodam em segundo plano
-  com logs em logs/<nome>.log e o cliente roda no terminal atual. Ao
-  sair do cliente, os servidores são encerrados automaticamente.
+- Inicia 1 NameServer, 2 Servidores de Dados (réplicas 1 e 2),
+  2 Servidores de Controle (réplicas 1 e 2), 1 Gateway e 1 Cliente,
+  nessa ordem. Com 2 réplicas de cada, o quórum padrão (2) é atingido.
+- Os arquivos ficam em estado/ (ao lado do banco.sh): dados-1.bin,
+  dados-2.bin, controle-1.bin, controle-2.bin. Para começar o banco do
+  zero, apague a pasta estado/ com tudo desligado.
+- Cada componente abre em uma janela própria de terminal: mintty no
+  Windows (a janela do Git Bash/Cygwin); gnome-terminal, konsole,
+  xfce4-terminal ou xterm no Linux.
+- Sem ambiente gráfico (ex.: SSH), o "tudo" não funciona: rode cada
+  componente em um terminal separado (./banco.sh nameserver, dados, ...).
 
 7. OPERAÇÕES DISPONÍVEIS NO CLIENTE (CLI)
 ------------------------------------------------------------------------
@@ -192,12 +196,12 @@ No rodapé da interface é exibido continuamente o montante total do banco
 ------------------------------------------------------------------------
 - "Permission denied" ao rodar ./banco.sh:
     rode chmod +x banco.sh
-- AVISO "JRE embutido não encontrado":
+- AVISO "pasta jre-linux (ou jre-windows) não encontrada":
     a pasta jre-linux/ (ou jre-windows/) não está ao lado do banco.sh;
     o script seguirá com o Java do sistema, que precisa ser o 25.
-- ERRO "target/banco.jar não existe e o Maven não está instalado":
-    copie o target/banco.jar junto com o projeto, ou instale o Maven e
-    rode mvn clean package.
+- ERRO "target/banco.jar não existe":
+    rode mvn clean package, ou copie o target/banco.jar junto com o
+    projeto.
 - Login não é liberado / requisição barrada enquanto inicia:
     verifique o -Dbanco.quorum (padrão 2; com 1 réplica use -Dbanco.quorum=1)
     e aguarde a sincronização completar para que a réplica saia do estado

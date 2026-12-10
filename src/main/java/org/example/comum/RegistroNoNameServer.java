@@ -5,17 +5,22 @@ import org.jgroups.JChannel;
 import org.jgroups.View;
 import org.jgroups.stack.IpAddress;
 
+import java.util.function.BooleanSupplier;
+
 // "O coordenador de cada canal JGroups se registra no NameServer" (enunciado), e refaz o registro (rebind)
 // quando o coordenador muda. Usado pelo Dados e pelo Controle, para não repetir este código.
+// Passo 7: só registra quando a réplica está PRONTA (depois do quórum); antes disso o banco fica "fechado".
 public class RegistroNoNameServer {
 
     private final JChannel canal;
     private final String nomeServico;     // "Dados" ou "Controle"
     private final String meuEndereco;     // "IP:porta" do gRPC desta réplica
+    private final BooleanSupplier pronta; // a réplica já passou pelo quórum?
     private volatile Boolean ok;          // só para não repetir o mesmo aviso a cada 5 s
 
-    public RegistroNoNameServer(JChannel canal, String nomeServico, int portaGrpc) {
+    public RegistroNoNameServer(JChannel canal, String nomeServico, int portaGrpc, BooleanSupplier pronta) {
         this.canal = canal;
+        this.pronta = pronta;
         this.nomeServico = nomeServico;
         this.meuEndereco = ipDoCanal(canal) + ":" + portaGrpc;
         System.out.println(">> Porta gRPC: " + meuEndereco + "   (NameServer em " + NomesRpc.enderecoNameServer() + ")");
@@ -37,15 +42,16 @@ public class RegistroNoNameServer {
     public void iniciar() {
         Thread.startVirtualThread(() -> {
             while (true) {
-                if (souCoordenador()) registrar();
+                if (souCoordenador() && pronta.getAsBoolean()) registrar();
                 try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
             }
         });
     }
 
-    // Chamar no viewAccepted: se o coordenador antigo caiu e agora sou eu, registro já (rebind), sem esperar os 5 s.
+    // Chamar no viewAccepted e quando a réplica fica pronta: se agora o coordenador sou eu, registro já (rebind),
+    // sem esperar os 5 s.
     public void mudouAView() {
-        if (souCoordenador()) {
+        if (souCoordenador() && pronta.getAsBoolean()) {
             System.out.println(">> Sou o coordenador do canal " + nomeServico + ".");
             Thread.startVirtualThread(this::registrar);   // fora da thread do JGroups
         }

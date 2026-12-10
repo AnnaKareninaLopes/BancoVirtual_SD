@@ -1,0 +1,2 @@
+# banco.sh sempre com fim de linha do Linux (LF): com o do Windows (CRLF) o bash do Linux não roda o script
+*.sh text eol=lf

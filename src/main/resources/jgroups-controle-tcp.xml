@@ -16,8 +16,7 @@
 
     <!-- Descoberta sem multicast: lista os nós iniciais do canal Controle -->
     <TCPPING initial_hosts="${jgroups.initial_hosts:127.0.0.1[7900],127.0.0.1[7901],127.0.0.1[7902]}"
-             port_range="2"
-             num_initial_members="2"/>
+             port_range="2"/>
 
     <!-- Junta subgrupos formados após queda ou reinício fora de ordem -->
     <MERGE3 max_interval="30s" min_interval="10s"/>

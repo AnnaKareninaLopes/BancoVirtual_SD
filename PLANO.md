@@ -122,7 +122,7 @@ BancoVirtual_SD/
 | 4 | Camada de controle (sessões, regras, lock) | `ServidorControle`, `ControleServiceImpl` | feito (06/dez) |
 | 5 | Gateway | `Gateway` | feito (06/dez) |
 | 6 | Cliente: banco funcionando de ponta a ponta | `ClienteCLI` | feito (06/dez) |
-| 7 | Disco + religar com quórum | `Disco`, ajustes no `ServidorDados` | a fazer |
+| 7 | Disco + religar com quórum | `Disco`, `Quorum`, ajustes no `ServidorDados` e no `ServidorControle` | feito (10/dez) |
 | 8 | Entregáveis | XML justificado, `banco.sh`, `docs/LEIAME.txt`, relatório | a fazer |
 | 9 | Extras, se der tempo | `Senha` (hash), `SYM_ENCRYPT` no XML, TLS no gRPC, GUI | opcional |
 

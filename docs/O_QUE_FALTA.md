@@ -1,6 +1,6 @@
-# Banco Virtual: o que falta (atualizado em 06/dez)
+# Banco Virtual: o que falta (atualizado em 10/dez)
 
-Entrega: **11/dez**. Enunciado: `docs/SD_TRABALHO - Banco Virtual.pdf` (cada um tem o seu, do Classroom).
+Entrega: **14/dez (segunda)**. Enunciado: `docs/SD_TRABALHO - Banco Virtual.pdf` (cada um tem o seu, do Classroom).
 
 ## Já está pronto e testado
 
@@ -14,36 +14,25 @@ Entrega: **11/dez**. Enunciado: `docs/SD_TRABALHO - Banco Virtual.pdf` (cada um 
 - Montante no rodapé do Cliente
 - Número do pedido: transferência reenviada não é feita duas vezes
 - Réplica ou coordenador que cai no meio de uma transferência: o pedido é refeito, sem perder nem duplicar dinheiro
+- **Passo 7:** disco (Dados e Controle) + quórum ao religar (copia da réplica mais atual antes de liberar o login). Teste: `como_testar.md` seção 4f
+- `banco.sh` (com `tudo` e `parar`), `docs/LEIAME.txt` e XMLs de reserva TCP + TCPPING (Hemilly)
 
 Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/historico-do-projeto.md`.
 
 ## O que falta (obrigatório)
 
-### 1. Disco + religar com quórum (passo 7)
-- O Dados salva em disco: contas, pedidos já feitos e versão. O Controle salva as sessões.
-- Quando tudo é religado, espera um mínimo de réplicas, compara a **versão** e usa a mais atualizada antes de liberar o login.
-- **Desenho combinado, passo a passo e testes: `docs/passo7-disco-quorum.md`. Seguir esse roteiro.**
+### 1. Pilha de protocolos (XML)
+- **Justificar cada protocolo** do `src/main/resources/jgroups-banco.xml` (vai no relatório). A reserva TCP já existe.
 
-### 2. Pilha de protocolos (XML)
-- Revisar o `src/main/resources/jgroups-banco.xml` e **justificar cada protocolo** (isso vai no relatório).
-- Fazer uma reserva com TCP + TCPPING, caso o laboratório bloqueie multicast UDP.
-
-### 3. `banco.sh`
-- Comandos: `nameserver`, `dados`, `controle`, `gateway`, `cliente` e **`tudo`** (abre tudo num PC só).
-- Usa o Java 25 que vai junto (`jre-linux/`, `jre-windows/`) e o `banco.jar`. Assim o lab não precisa ter Java instalado.
-- Já passa as opções `-Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow` (sem a segunda, aparecem avisos `WARNING` na tela).
-- Precisa ser testado no Linux.
-
-### 4. `LEIAME.txt`
-Como compilar e executar pelo terminal, sem IntelliJ (base: seção 5 do `como_testar.md`).
-
-### 5. Relatório (curto)
+### 2. Relatório (curto)
 - Arquitetura (o mapa em `docs/mapa-banco-virtual.png`).
 - Decisões tomadas e por quê (tirar do `historico-do-projeto.md`).
 - Pontos fortes e fracos.
-- Justificativa dos protocolos do XML (item 2).
+- Justificativa dos protocolos do XML (item 1).
 
-### 6. Teste em 2 computadores (um deles Linux)
+### 3. Teste em 2 computadores (um deles Linux)
+- `banco.sh` no Linux; IP do NameServer com `-Dnameserver=IP:50050` (LEIAME seção 5).
+- Pastas `jre-linux/` e `jre-windows/` (Java 25) ao lado do `banco.sh` no pacote de entrega.
 - NameServer num PC; réplicas de Dados e Controle espalhadas pelos dois PCs.
 - Derrubar processos no meio e conferir que o montante continua OK.
 

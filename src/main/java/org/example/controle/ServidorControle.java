@@ -4,7 +4,9 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.StatusRuntimeException;
+import org.example.comum.Disco;
 import org.example.comum.NomesRpc;
+import org.example.comum.Quorum;
 import org.example.comum.RegistroNoNameServer;
 import org.example.grpc.DadosGrpc;
 import org.example.grpc.IdPedido;
@@ -29,11 +31,13 @@ import org.jgroups.blocks.RequestOptions;
 import org.jgroups.blocks.RpcDispatcher;
 import org.jgroups.blocks.locking.LockService;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,11 +54,14 @@ public class ServidorControle implements Receiver {
     private static final int ESPERA_TRAVA_SEGUNDOS = 30;   // quanto tempo esperar por uma conta travada
     // "Câmera lenta" para a apresentação: -Dbanco.demora=5 segura as travas por 5 s em cada transferência.
     private static final long DEMORA_SEGUNDOS = Long.getLong("banco.demora", 0);
+    private static final Path ARQUIVO = Disco.arquivo("controle");   // estado/controle-N.bin (-Dbanco.replica=N)
 
     private JChannel canal;
     private RpcDispatcher despachante;     // replica as sessões em todas as réplicas
     private LockService travas;            // lock distribuído (CENTRAL_LOCK2 no XML)
     private final Map<String, String> sessoes = new HashMap<>();   // token -> UID (clientes online)
+    private long versao = 0;               // passo 7: quantos logins/logouts já aplicados (compara quem está mais atual)
+    private Quorum quorum;                 // passo 7: só fica pronta depois do quórum ao religar
 
     private Server servidorGrpc;
     private RegistroNoNameServer registro;
@@ -69,18 +76,22 @@ public class ServidorControle implements Receiver {
     }
 
     private void iniciar() throws Exception {
+        lerDoDisco();                        // passo 7: as sessões de antes de desligar
         String xmlControle = System.getProperty("banco.xml.controle", "jgroups-controle.xml");
         canal = new JChannel(xmlControle);   // usa UDP por padrão; aceita XML TCP se multicast for bloqueado
         despachante = new RpcDispatcher(canal, this);
         despachante.setReceiver(this);
         travas = new LockService(canal);
+        quorum = new Quorum(canal, despachante, this::versaoAtual, this::ficouPronta);
         canal.connect("Controle");
-        System.out.println(">> Eu sou: " + canal.getAddress());
-        sincronizaEstadoDaReplica();
+        System.out.println(">> Eu sou: " + canal.getAddress() + " | arquivo " + ARQUIVO);
 
-        servidorGrpc = ServerBuilder.forPort(0).addService(new ControleServiceImpl(this)).build().start();
-        registro = new RegistroNoNameServer(canal, "Controle", servidorGrpc.getPort());
+        servidorGrpc = ServerBuilder.forPort(0)
+                .addService(quorum.soQuandoPronta(new ControleServiceImpl(this)))   // recusa até ficar pronta
+                .build().start();
+        registro = new RegistroNoNameServer(canal, "Controle", servidorGrpc.getPort(), () -> quorum.pronta());
         registro.iniciar();
+        Thread.startVirtualThread(this::sincronizaEstadoDaReplica);
 
         lerTeclado();
         servidorGrpc.shutdownNow();
@@ -88,8 +99,41 @@ public class ServidorControle implements Receiver {
         System.exit(0);
     }
 
-    private void sincronizaEstadoDaReplica() throws Exception {
-        canal.getState(null, 10000);
+    // Passo 7: espera o quórum, compara as versões e copia o estado mais atual (ver comum/Quorum).
+    private void sincronizaEstadoDaReplica() {
+        quorum.esperarFicarPronta();
+    }
+
+    private void ficouPronta() {
+        salvarNoDisco();
+        if (registro != null) registro.mudouAView();   // registra "Controle" no NameServer, se eu for o coordenador
+    }
+
+    // Respondido a quem pergunta pelo RpcDispatcher, durante o quórum: {versão, pronta?}
+    public long[] minhaVersao() { return quorum.minhaVersao(); }
+
+    private synchronized long versaoAtual() { return versao; }
+
+    private void lerDoDisco() {
+        try {
+            if (Disco.ler(ARQUIVO, this::lerEstado)) {
+                System.out.println(">> Lido do disco: " + sessoes.size() + " sessão(ões), versão " + versao);
+            } else {
+                System.out.println(">> Nada no disco (" + ARQUIVO + "): começo vazia, versão 0");
+            }
+        } catch (Exception e) {
+            System.out.println(">> Não consegui ler " + ARQUIVO + " (" + e.getMessage() + "): começo vazia, versão 0");
+        }
+    }
+
+    // Grava tudo depois de cada login/logout (só quando pronta, como no Dados).
+    private synchronized void salvarNoDisco() {
+        if (!quorum.pronta()) return;
+        try {
+            Disco.salvar(ARQUIVO, this::escreverEstado);
+        } catch (Exception e) {
+            System.out.println("!! Não consegui gravar " + ARQUIVO + ": " + e.getMessage());
+        }
     }
 
     // =====================================================================
@@ -277,8 +321,8 @@ public class ServidorControle implements Receiver {
         despachante.callRemoteMethods(null, metodo, argumentos, tipos, RequestOptions.SYNC().timeout(5000));
     }
 
-    public synchronized void aplicarLogin(String token, String uid)  { sessoes.put(token, uid); }
-    public synchronized void aplicarLogout(String token)             { sessoes.remove(token); }
+    public synchronized void aplicarLogin(String token, String uid)  { sessoes.put(token, uid); versao++; salvarNoDisco(); }
+    public synchronized void aplicarLogout(String token)             { sessoes.remove(token); versao++; salvarNoDisco(); }
     private synchronized String uidDaSessao(String token)            { return sessoes.get(token); }
 
     private static Resultado ok()                { return Resultado.newBuilder().setOk(true).build(); }
@@ -295,6 +339,7 @@ public class ServidorControle implements Receiver {
         System.out.println("          travar <nome> <segundos> (segura a trava da conta, para testar o lock) | sair");
         while (true) {
             String[] p = teclado.nextLine().trim().split(" ");
+            if (!quorum.pronta() && !p[0].equals("sair")) { System.out.println("Réplica ainda não está pronta (aguardando quórum)."); continue; }
             try {
                 switch (p[0]) {
                     case "abrir"      -> mostrar(abrirConta(p[1], p[2]));
@@ -396,23 +441,38 @@ public class ServidorControle implements Receiver {
     public void viewAccepted(View view) {
         System.out.println(">> Membros agora: " + view.getMembers());
         if (registro != null) registro.mudouAView();   // rebind, se agora o coordenador sou eu
+        // Enunciado: sincronizaEstadoDaReplica() invocado dentro do viewAccepted. Em outra thread, para não travar
+        // o JGroups (ela espera respostas do próprio canal). Se a réplica já está pronta, não faz nada.
+        if (registro != null) Thread.startVirtualThread(this::sincronizaEstadoDaReplica);   // depois de iniciado
     }
 
     @Override
-    public synchronized void getState(OutputStream saida) throws Exception {
+    public void getState(OutputStream saida) throws Exception {
         ObjectOutputStream out = new ObjectOutputStream(saida);
-        out.writeObject(new HashMap<>(sessoes));
+        escreverEstado(out);
         out.flush();
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void setState(InputStream entrada) throws Exception {
-        Map<String, String> recebidas = (Map<String, String>) new ObjectInputStream(entrada).readObject();
+        lerEstado(new ObjectInputStream(entrada));
+        System.out.println(">> Estado recebido: " + sessoes.size() + " sessão(ões) online, versão " + versao);
+    }
+
+    // O estado inteiro: o MESMO para o getState e para o disco.
+    private synchronized void escreverEstado(ObjectOutputStream out) throws IOException {
+        out.writeObject(new HashMap<>(sessoes));
+        out.writeLong(versao);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void lerEstado(ObjectInputStream in) throws Exception {
+        Map<String, String> recebidas = (Map<String, String>) in.readObject();
+        long versaoRecebida = in.readLong();
         synchronized (this) {
             sessoes.clear();
             sessoes.putAll(recebidas);
+            versao = versaoRecebida;
         }
-        System.out.println(">> Estado recebido: " + sessoes.size() + " sessão(ões) online");
     }
 }
