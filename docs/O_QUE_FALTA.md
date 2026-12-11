@@ -1,4 +1,4 @@
-# Banco Virtual: o que falta (atualizado em 10/dez)
+# Banco Virtual: o que falta (atualizado em 11/dez, depois dos testes no lab)
 
 Entrega: **14/dez (segunda)**. Enunciado: `docs/SD_TRABALHO - Banco Virtual.pdf` (cada um tem o seu, do Classroom).
 
@@ -30,11 +30,24 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 - Pontos fortes e fracos.
 - Justificativa dos protocolos do XML (item 1).
 
-### 3. Teste em 2 computadores (um deles Linux)
-- `banco.sh` no Linux; IP do NameServer com `-Dnameserver=IP:50050` (LEIAME seção 5).
-- Pastas `jre-linux/` e `jre-windows/` (Java 25) ao lado do `banco.sh` no pacote de entrega.
-- NameServer num PC; réplicas de Dados e Controle espalhadas pelos dois PCs.
-- Derrubar processos no meio e conferir que o montante continua OK.
+### 3. ~~Teste em vários computadores~~ ✅ feito no lab (11/dez)
+- Trava entre PCs, transferências cruzadas, réplica que cai e volta, troca de coordenador, sessões depois da queda
+  dos Controles: tudo OK. Resultados e explicações em `docs/duvidas-do-lab.md`.
+- Ainda conferir: pastas `jre-linux/` e `jre-windows/` (Java 25) ao lado do `banco.sh` no pacote de entrega.
+
+### 4. Correções decididas no lab (detalhes em `docs/duvidas-do-lab.md`)
+1. **Só aceitar escrita com a maioria das cópias viva** (item 20). Prioridade: é a única que corrige **perda de
+   dados** (a cópia mais atualizada, religada por último, copiou o estado antigo).
+2. **Busca que leva à transferência:** depois de achar, perguntar "Transferir para Ana? (s/n)" (item 13).
+3. **Transferência aceitando nome ou UID** em "Para quem?" (item 14). A busca continua mostrando o UID.
+4. Opcional: login perguntando só "Nome:" (item 15).
+5. Opcional: o Controle mostrar na tela se a transferência foi feita ou recusada (item 9).
+
+### 5. Estudar e perguntar
+- Estudar `docs/duvidas-do-lab.md` inteiro, com prioridade para o item 6 (a trava) e o item 20 (perda no religamento).
+- Perguntar ao professor: o montante na tela só atualiza na próxima ação, está certo? (item 4); a correção da
+  maioria para escrever é esperada? (item 20).
+- Copiar a folha de comandos (`RODAR_NO_LAB.md`, seção 8) para o papel.
 
 ## Opcional (se sobrar tempo)
 - Partição primária: se a rede dividir, só o lado com a maioria continua.
