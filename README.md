@@ -2,6 +2,8 @@
 
 Banco com réplicas: **Cliente → Gateway → Controle → Dados**, usando JGroups (comunicação em grupo) e gRPC.
 
+**Para rodar: [`COMO_RODAR.md`](COMO_RODAR.md)** (clonar e `./banco.sh tudo`).
+
 ## O que ler, nesta ordem
 
 1. [`docs/O_QUE_FALTA.md`](docs/O_QUE_FALTA.md): o que já está pronto e o que falta até 11/dez.

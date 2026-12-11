@@ -584,3 +584,5 @@ disso no teste em 2 computadores.
   registraram no NameServer e gravaram `estado/*.bin`.
 - **Por que não Docker/máquina virtual:** o laboratório dificilmente tem Docker, e na apresentação o professor quer ver
   as janelas de cada componente. Só é preciso internet (a mesma que o `git clone` usa).
+- **`COMO_RODAR.md`** (na raiz, com link no README): guia curto de como baixar, rodar (tudo / separado / vários PCs),
+  parar, começar do zero e o que fazer em cada erro comum.
