@@ -2,7 +2,7 @@
 
 # ---------------------------------------------------------------
 # banco.sh - sobe os componentes do Banco Virtual
-# Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar}
+# Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar|compilar}
 # Dá para passar opções extras depois do comando, exemplo:
 #   ./banco.sh tudo -Dbanco.quorum=1
 # ---------------------------------------------------------------
@@ -31,9 +31,8 @@ case "$SISTEMA" in
     chmod +x "$PASTA/jre-linux/bin/java" 2>/dev/null
     if [ -x "$PASTA/jre-linux/bin/java" ]; then
       JAVA="$PASTA/jre-linux/bin/java"
-    else
-      echo "AVISO: pasta jre-linux não encontrada, usando o Java do sistema."
     fi
+    # se não tiver jre-linux, usa o Java do sistema; se ele não for 25+, o passo 7c baixa o JDK 25
     ;;
   MINGW*|MSYS*|CYGWIN*)
     if [ -x "$PASTA/jre-windows/bin/java.exe" ]; then
@@ -55,7 +54,7 @@ EXTRAS="$@"
 
 # 7) Se não digitou nada, mostra como usar e sai
 if [ -z "$COMANDO" ]; then
-  echo "Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar}"
+  echo "Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar|compilar}"
   exit 0
 fi
 
@@ -80,10 +79,68 @@ if [ "$COMANDO" = "parar" ]; then
   exit 0
 fi
 
-# 8) Se o programa compilado não existe, avisa e sai
-if [ ! -f "$JAR" ]; then
-  echo "ERRO: $JAR não existe. Rode 'mvn clean package' antes."
+# 7c) "Clonar e funcionar": se faltar o Java 25 ou o banco.jar, o script baixa/compila sozinho.
+#     Tudo fica DENTRO da pasta do projeto (jre-linux/ e ferramentas/), nada é instalado no sistema.
+
+# baixa um arquivo da internet: $1 = endereço, $2 = onde salvar
+baixar() {
+  if command -v curl >/dev/null 2>&1; then curl -fL --progress-bar -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -O "$2" "$1"
+  else echo "ERRO: precisa de curl ou wget para baixar."; return 1; fi
+}
+
+# número da versão de um java (ex.: 25); vazio se não existir
+versao_java() { "$1" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1; }
+
+if [ "$(versao_java "$JAVA")" -ge 25 ] 2>/dev/null; then
+  :   # já tem Java 25 ou mais novo
+elif [[ "$SISTEMA" == Linux* ]]; then
+  echo "Java 25 não encontrado. Baixando o JDK 25 para a pasta jre-linux (só na primeira vez, ~200 MB)..."
+  case "$(uname -m)" in aarch64|arm64) ARQ=aarch64 ;; *) ARQ=x64 ;; esac
+  baixar "https://api.adoptium.net/v3/binary/latest/25/ga/linux/$ARQ/jdk/hotspot/normal/eclipse" "$PASTA/jdk25.tar.gz" || exit 1
+  mkdir -p "$PASTA/jre-linux"
+  tar xzf "$PASTA/jdk25.tar.gz" -C "$PASTA/jre-linux" --strip-components=1 || exit 1
+  rm -f "$PASTA/jdk25.tar.gz"
+  JAVA="$PASTA/jre-linux/bin/java"
+  echo "JDK 25 pronto em jre-linux/."
+else
+  echo "ERRO: este PC não tem Java 25. No Windows, instale o JDK 25 (ou ponha-o na pasta jre-windows)."
   exit 1
+fi
+
+# compila o projeto (gera target/banco.jar). Usa o mvn do sistema ou baixa o Maven para ferramentas/
+compilar() {
+  # JAVA_HOME = pasta do Java escolhido (o Maven precisa dela)
+  local caminho; caminho="$(command -v "$JAVA")"
+  [[ "$SISTEMA" == Linux* ]] && caminho="$(readlink -f "$caminho")"
+  export JAVA_HOME="$(dirname "$(dirname "$caminho")")"
+
+  local MVN="mvn"
+  if ! command -v mvn >/dev/null 2>&1; then
+    MVN="$PASTA/ferramentas/maven/bin/mvn"
+    if [ ! -x "$MVN" ]; then
+      echo "Maven não encontrado. Baixando o Maven para a pasta ferramentas (só na primeira vez)..."
+      mkdir -p "$PASTA/ferramentas/maven"
+      baixar "https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz" "$PASTA/maven.tar.gz" || exit 1
+      tar xzf "$PASTA/maven.tar.gz" -C "$PASTA/ferramentas/maven" --strip-components=1 || exit 1
+      rm -f "$PASTA/maven.tar.gz"
+    fi
+  fi
+  echo "Compilando o projeto (a primeira vez baixa as bibliotecas e demora uns minutos)..."
+  export MAVEN_OPTS="--enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow"   # esconde avisos do Maven
+  "$MVN" -q -f "$PASTA/pom.xml" clean package -DskipTests || { echo "ERRO: a compilação falhou."; exit 1; }
+  echo "Compilado: target/banco.jar"
+}
+
+# "compilar": força compilar de novo (ex.: depois de um git pull)
+if [ "$COMANDO" = "compilar" ]; then
+  compilar
+  exit 0
+fi
+
+# 8) Se o programa compilado não existe, compila agora
+if [ ! -f "$JAR" ]; then
+  compilar
 fi
 
 # 9) Função que abre uma janela de terminal nova e roda uma classe nela
@@ -144,7 +201,7 @@ case "$COMANDO" in
     ;;
   *)
     echo "Comando inválido: $COMANDO"
-    echo "Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar}"
+    echo "Uso: ./banco.sh {nameserver|dados|controle|gateway|cliente|tudo|parar|compilar}"
     exit 1
     ;;
 esac

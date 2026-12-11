@@ -3,6 +3,22 @@ SISTEMA DISTRIBUÍDO: SERVIÇO DE BANCO VIRTUAL (e-Banking)
 Disciplina: Sistemas Distribuídos I - IFMG Campus Formiga
 ========================================================================
 
+0. CLONAR E RODAR (sem instalar nada)
+------------------------------------------------------------------------
+Num Linux com internet, basta:
+
+   git clone https://github.com/AnnaKareninaLopes/BancoVirtual_SD.git
+   cd BancoVirtual_SD
+   ./banco.sh tudo        (ou: bash banco.sh tudo)
+
+Na primeira vez o banco.sh percebe o que falta e resolve sozinho, tudo
+dentro da pasta do projeto (nada é instalado no sistema):
+- sem Java 25 -> baixa o JDK 25 (Eclipse Temurin) para jre-linux/;
+- sem Maven   -> baixa o Maven 3.9.9 para ferramentas/;
+- sem target/banco.jar -> compila o projeto.
+Isso leva alguns minutos só na primeira vez. Depois de um "git pull",
+rode "./banco.sh compilar" para compilar de novo.
+
 1. REQUISITOS DE AMBIENTE (POSIX: GNU/Linux, macOS, Windows/Cygwin)
 ------------------------------------------------------------------------
 - Java Development Kit (JDK) 25 (ou JRE 25 incluído no pacote para execução)

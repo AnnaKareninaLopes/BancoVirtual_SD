@@ -568,3 +568,19 @@ disso no teste em 2 computadores.
   - todos os Dados desligados e religados: versão 6, saldos iguais aos de antes;
   - `-Dbanco.quorum=1`: uma réplica sozinha fica pronta.
 - **Parte 2 (incremental):** opcional, não feita. Quem volta recebe o estado inteiro (cumpre o enunciado).
+
+## 23. "Clonar e funcionar" no Linux (10/dez)
+
+- **Pedido:** no laboratório não dá para levar pendrive; tem que clonar o projeto e rodar.
+- **O que mudou no `banco.sh`:** antes de rodar, ele confere o que falta e resolve sozinho, sempre **dentro da pasta
+  do projeto** (não instala nada no sistema):
+  - Linux sem Java 25 → baixa o JDK 25 (Eclipse Temurin, site adoptium.net) para `jre-linux/`;
+  - sem `mvn` → baixa o Maven 3.9.9 para `ferramentas/`;
+  - sem `target/banco.jar` → compila (`mvn clean package`).
+  - novo comando `./banco.sh compilar` para compilar de novo (ex.: depois de um `git pull`).
+- `ferramentas/` e os `.tar.gz` baixados entraram no `.gitignore`.
+- **Teste (10/dez, por mim):** num Ubuntu limpo (WSL), sem Java e sem Maven: `git clone` → `./banco.sh compilar` baixou
+  o JDK e o Maven e compilou em ~23 s. Depois subiram NameServer, 2 Dados, 2 Controles e Gateway: atingiram o quórum,
+  registraram no NameServer e gravaram `estado/*.bin`.
+- **Por que não Docker/máquina virtual:** o laboratório dificilmente tem Docker, e na apresentação o professor quer ver
+  as janelas de cada componente. Só é preciso internet (a mesma que o `git clone` usa).
