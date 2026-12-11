@@ -39,6 +39,7 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 ## Opcional (se sobrar tempo)
 - Partição primária: se a rede dividir, só o lado com a maioria continua.
 - Criptografia: hash da senha, `SYM_ENCRYPT` no XML, TLS no gRPC.
+- **Descoberta automática do NameServer** (multicast): dispensa digitar o IP; `-Dnameserver=IP:50050` continua como plano B.
 - Interface gráfica.
 
 ## Combinados

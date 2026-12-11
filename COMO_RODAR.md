@@ -75,6 +75,8 @@ cada linha e **siga a ordem**:
 
 ## 5. Rodar em vários PCs (laboratório)
 
+Passo a passo completo, com como copiar o projeto pela rede: [`RODAR_NO_LAB.md`](RODAR_NO_LAB.md).
+
 1. Em **cada PC**, rode o `git clone` (passo 2).
 2. Escolha **um PC para o NameServer** e descubra o IP dele:
    ```bash
