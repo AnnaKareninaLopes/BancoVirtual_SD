@@ -252,7 +252,7 @@ O que cada janela mostra numa transferência feita pelo Cliente:
 |---|---|
 | **Gateway** | `[gateway] requisitaTransferencia (pedido nº ...)`: o pedido passou por ele. Igual para certo ou errado. |
 | **Controle coordenador** | `[balanceamento] transferência #N repassada para ...` ou `executada aqui mesmo`. Igual para certo ou errado. |
-| **Controle que executou** | `[lock] ... esperando travas`, `travei` e `destravei`. **Não diz** se deu certo. |
+| **Controle que executou** | `[lock] ... esperando travas`, `travei` e `destravei`. Desde 12/dez, também `[transferência] ... FEITA` ou `RECUSADA (motivo)`. |
 | **Dados** | **Nada.** O Dados só escreve na tela quando o comando é digitado na própria janela dele. |
 
 **Por que o Dados não mostra nem a que deu errado:** o saldo insuficiente é descoberto **no Controle**, com a trava
@@ -268,8 +268,10 @@ segura, antes de pedir a transferência ao Dados. Então o pedido de transferên
 Digitando em cópias de PCs diferentes, dá para mostrar que **todas têm os mesmos saldos e a mesma versão**. É uma boa
 demonstração de replicação para a apresentação.
 
-**Melhoria possível (se sobrar tempo):** o Controle que executou escrever o resultado na tela, por exemplo
-`[transferência] João -> Ana ($ 500,00): recusada, saldo insuficiente`. Fica mais fácil de mostrar na apresentação.
+**✅ Feito (12/dez).** Era a melhoria possível: o Controle que executou escrever o resultado na tela, por exemplo
+`[transferência] João -> Ana ($500,00): RECUSADA (Saldo insuficiente.)` ou `...: FEITA`, logo depois do `destravei`,
+na cópia do Controle que executou. Fica mais fácil de mostrar na apresentação. Código: `ServidorControle.java`, função
+`mostrar` (chamada por `executarTransferencia`; a parte com as travas foi para `transferirComTravas`).
 
 ---
 
@@ -288,6 +290,9 @@ NameServer só tinha 4 linhas.
 - Então 4 linhas = os 3 nomes + **uma troca**. Por exemplo, um coordenador que caiu ou foi fechado (como quando
   reabrimos o Controle com a câmera lenta), e o novo fez o **rebind**. Essa linha termina com `(antes: ...)`,
   mostrando o endereço antigo.
+
+**✅ Visto no lab (NameServer, item 10):** apareceram dois registros de `Controle` porque o coordenador mudou.
+Fechei o coordenador de novo e o novo assumiu e fez o rebind na hora.
 
 ## 11. Na janela do Gateway, só algumas linhas têm o nome de quem fez. Por quê?
 
@@ -312,9 +317,6 @@ endereço escrito no envelope, mas não sabe quem mora lá. Em abrir conta, logi
 porque a operação precisa dele. Nas outras, está escrito só o token, então é só isso que ele tem para mostrar.
 A linha no console é só um registro (log) para acompanhar o que passa. O Gateway não usa o nome para nada.
 
-**✅ Visto no lab (NameServer, item 10):** apareceram dois registros de `Controle` porque o coordenador mudou.
-Fechei o coordenador de novo e o novo assumiu e fez o rebind na hora.
-
 ## 12. "Buscar pessoa pelo nome" procura em todas as contas ou dentro de uma conta?
 
 **Resposta curta: em todas as contas do banco.** É a "chave PIX" do enunciado: você digita o nome de **outra**
@@ -322,7 +324,8 @@ pessoa, e o banco responde o **UID** da conta dela, ou "Ninguém com esse nome".
 
 - Não é uma busca dentro da sua conta (não procura no seu extrato, por exemplo).
 - A transferência usa a mesma busca por baixo: em "Para quem?", você digita o nome, e o Cliente faz a busca para
-  achar o UID do destino. A opção "Buscar pessoa" do menu é a mesma coisa, só que sem transferir.
+  achar o UID do destino. A opção "Buscar pessoa" do menu é a mesma busca e, desde 12/dez, oferece transferir
+  para a pessoa achada (item 13).
 - Quem responde é o **Dados** (`buscarUid`), passando pelo Gateway e pelo Controle.
 - O nome não diferencia maiúsculas e minúsculas: "ana" acha a "Ana".
 - Detalhe: no Controle, a busca **não confere o login** (não pede o token), ao contrário de saldo e extrato. No
@@ -353,7 +356,7 @@ continua sendo usado, só que escondido, como a chave PIX esconde o número da c
 **Para que serve a opção separada hoje:**
 
 - mostrar ao professor a operação do barema ("pesquisa pelo nome para obter o ID da conta") de forma visível;
-- descobrir o UID de alguém, que também serve para **login**: o login aceita "Nome ou UID" (o enunciado fala em
+- descobrir o UID de alguém, que também serve para **login**: o login aceita nome ou UID (desde 12/dez a tela pergunta só "Nome:") (o enunciado fala em
   login com "identificador e senha").
 
 Mesmo assim, para quem usa, ela não leva a nada. **Ideias para melhorar (decidir em casa):**
@@ -368,7 +371,10 @@ Mesmo assim, para quem usa, ela não leva a nada. **Ideias para melhorar (decidi
 A **A** resolve a sensação de "inútil" sem mexer no servidor. A **B** é a mais parecida com uma busca de verdade,
 mas é arriscada perto da entrega (segunda, 14/dez).
 
-**✅ Decidido: fazer a opção A** (a busca leva à transferência). Fazer em casa.
+**✅ Feito (12/dez): opção A.** Menu `4) Buscar pessoa pelo nome (e transferir)`: mostra `Bia -> UID ...` e pergunta
+`Transferir para Bia? (s/n)`. Com **s**, vai para o valor e segue a transferência normal (aviso de repetida,
+confirmação, número do pedido). Se a pessoa achada for você: `(é a sua conta)`. Código: `ClienteCLI.java`, funções
+`buscarPessoa` e `transferirPara` (a parte comum com o menu Transferir).
 
 ## 14. A transferência só aceita o nome do destino, não o UID. Só o login aceita UID
 
@@ -385,6 +391,10 @@ transferir por UID.
 **Melhoria possível (junto com a opção A do item 13):** aceitar nome **ou** UID em "Para quem?", do mesmo jeito que o
 login. Se a busca por nome não achar, tenta o texto como UID. Fica coerente: o UID mostrado pela busca passa a servir
 para alguma coisa.
+
+**✅ Feito (12/dez):** "Para quem? (nome ou UID)". Primeiro procura como nome; se não achar e o texto tiver o formato
+de UID, usa como UID (a confirmação mostra `para a conta 11d45f08-...`, porque o Cliente não sabe o nome do dono).
+UID que não existe: o Controle recusa com `Conta não encontrada.` antes de mexer em saldo. Só mudou o Cliente.
 
 ## 15. Precisa de UID no login? Ninguém vai decorar aquele número enorme
 
@@ -406,9 +416,9 @@ Então digitar o UID na transferência também vira só um "plano B", de pouco u
 **✅ Decidido (fazer em casa):**
 
 - a busca **continua mostrando** o UID (já mostra hoje);
-- a transferência passa a aceitar **nome ou UID** em "Para quem?" (item 14). **Hoje ainda não aceita UID**;
-- a busca leva à transferência (opção A do item 13);
-- o login pode perguntar só "Nome:" (opcional).
+- a transferência passa a aceitar **nome ou UID** em "Para quem?" (item 14). ✅ feito em 12/dez;
+- a busca leva à transferência (opção A do item 13). ✅ feito em 12/dez;
+- o login pode perguntar só "Nome:" (opcional). ✅ feito em 12/dez (o servidor continua aceitando o UID).
 
 **Conclusão:** o UID é para o **sistema**, não para a pessoa. Para a pessoa, tudo funciona pelo nome. Frase para a
 apresentação: *"o UID é o identificador interno e imutável da conta; o nome funciona como a chave PIX, que o banco
@@ -514,9 +524,11 @@ JGroups precisa **detectar** a falha (`FD_SOCK2`, `FD_ALL3`), o que pode levar a
 2 cópias **daquele tipo** no grupo. Uma sozinha fica em `Aguardando quórum: 1 de 2`.
 
 - **NameServer e Gateway:** um só de cada (não têm cópias).
-- **Depois de pronto**, o quórum não vale mais: se cópias caírem e sobrar uma só, o banco **continua funcionando**.
-  O quórum é só para **ligar**, para comparar e escolher o estado mais atual (passo 7).
-- Para testar com uma cópia só: `-Dbanco.quorum=1` em todas.
+- **Controle:** depois de pronto, o quórum não vale mais. Se cópias caírem e sobrar uma só, ele continua.
+- **Dados (mudou em 12/dez, item 20):** o quórum é a **maioria das cópias que já estiveram juntas**, e vale também
+  para **escrever**. Num banco novo, uma cópia basta. Depois que 3 estiveram juntas, precisa de 2 prontas para
+  transferir; com 1 só, o banco fica em **modo leitura** (saldo e extrato funcionam).
+- Para testar com uma cópia só: `-Dbanco.quorum=1` no Controle (o Dados de um banco novo já liga sozinho).
 
 ## 19. Teste C: fechei tudo, religuei só o NameServer e um Dados, e o `listar` estava errado. Faltou algo?
 
@@ -540,7 +552,7 @@ ver a desatualizada se corrigir.
 fecha uma janela por vez. O que importa é a **ordem** em que as cópias foram fechadas (a última a fechar tem o
 estado mais novo).
 
-## 20. ⚠️ PROBLEMA ENCONTRADO: a cópia mais atualizada, religada por último, copiou o estado antigo e perdeu tudo
+## 20. ✅ CORRIGIDO (12/dez): a cópia mais atualizada, religada por último, copiou o estado antigo e perdeu tudo
 
 **O que aconteceu no lab (11/dez):**
 
@@ -579,7 +591,27 @@ escrita que só **uma** cópia conhece, e um quórum de religamento pode não in
 **Onde mexer:** no Dados, na função `replicar` (antes de mandar a escrita, conferir o tamanho da view contra a
 maioria) e no `Quorum.java` (quórum = maioria do total). O mesmo vale para as sessões do Controle, que é menos grave.
 
-**Alternativa mais simples (paliativo):** `-Dbanco.quorum=3` (esperar **todas** as cópias ao religar). Nunca perde,
+### ✅ Como ficou (12/dez)
+
+- **Sem `-Dbanco.total`:** não dá para saber quantas cópias o professor vai abrir, então cada cópia do Dados
+  **aprende sozinha**: lembra o **maior número de cópias que já esteve junto** no grupo e guarda no disco (nunca
+  diminui; só esquece apagando `estado/`). O `listar` mostra: `cópias conhecidas 3, para escrever precisa de 2 prontas`.
+- **Escrever** (abrir conta, transferir): antes de mandar a escrita, o Dados pergunta ao grupo quantas cópias estão
+  **prontas**. Menos que a maioria: recusa com `Banco em modo leitura: só 1 de 3 réplicas do Dados online...`.
+- **Religar:** o quórum é a maioria do maior número conhecido entre quem respondeu (`-Dbanco.quorum` ainda força
+  um valor fixo, só para testes).
+- **Tabela:** 1 cópia → 1; 2 → 2; 3 → 2; 4 → 3; 5 → 3.
+- **Partição:** como o número lembrado é o de **antes** da divisão, só um lado pode ter a maioria. Ex.: 5 cópias
+  divididas em 3 + 2: os dois lados lembram 5, a maioria é 3, só o lado de 3 transfere. O dinheiro nunca é gasto
+  duas vezes. (Falta, se der tempo: quando a rede volta, o lado menor copiar o estado do maior.)
+- **Só no Dados.** O Controle guarda só sessões: o pior caso lá é a pessoa logar de novo, sem perder dinheiro.
+- **Código:** `Quorum.java` (`maioria`, `prontasNoGrupo`, quórum de religar) e `ServidorDados.java`
+  (`copiasConhecidas`, `motivoModoLeitura`, chamado em `criarConta` e `transferir`). Teste: `como_testar.md`, seção 4g.
+- **Testado (12/dez, 3 cópias no mesmo PC):** com 2 de 3 transferiu; com 1 de 3 recusou; desligado tudo, a cópia mais
+  velha religou sozinha e **esperou**; quando a segunda abriu, copiou a versão nova. Nada se perdeu.
+- **Na apresentação:** abrir **3 Dados**. Com só 2, derrubar um deixa o banco em modo leitura até ele voltar.
+
+**Alternativa mais simples (paliativo, não usada):** `-Dbanco.quorum=3` (esperar **todas** as cópias ao religar). Nunca perde,
 mas se uma cópia não voltar nunca (PC quebrado), o banco nunca liga.
 
 **Para a apresentação, enquanto não corrigir:**

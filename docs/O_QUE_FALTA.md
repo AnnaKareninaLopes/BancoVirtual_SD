@@ -22,9 +22,12 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 ## O que falta (obrigatório)
 
 ### 1. Pilha de protocolos (XML)
-- **Justificar cada protocolo** do `src/main/resources/jgroups-banco.xml` (vai no relatório). A reserva TCP já existe.
+- ~~Revisar a pilha~~ Feito em 12/dez: RED tirado, FD_ALL3 e MERGE3 encurtados, comentário em cada protocolo
+  (`src/main/resources/jgroups-banco.xml`; histórico seção 28). **Falta:** passar isso para o relatório.
 
 ### 2. Relatório (curto)
+- **Rascunho feito em 12/dez:** `docs/Relatorio_BancoVirtual.docx` (e `.pdf`), 6 páginas. **Falta:** pôr os nomes do trio
+  e o grupo revisar. Se mudar o .docx, salvar o PDF de novo pelo Word.
 - Arquitetura (o mapa em `docs/mapa-banco-virtual.png`).
 - Decisões tomadas e por quê (tirar do `historico-do-projeto.md`).
 - Pontos fortes e fracos.
@@ -36,12 +39,12 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 - Ainda conferir: pastas `jre-linux/` e `jre-windows/` (Java 25) ao lado do `banco.sh` no pacote de entrega.
 
 ### 4. Correções decididas no lab (detalhes em `docs/duvidas-do-lab.md`)
-1. **Só aceitar escrita com a maioria das cópias viva** (item 20). Prioridade: é a única que corrige **perda de
-   dados** (a cópia mais atualizada, religada por último, copiou o estado antigo).
-2. **Busca que leva à transferência:** depois de achar, perguntar "Transferir para Ana? (s/n)" (item 13).
-3. **Transferência aceitando nome ou UID** em "Para quem?" (item 14). A busca continua mostrando o UID.
-4. Opcional: login perguntando só "Nome:" (item 15).
-5. Opcional: o Controle mostrar na tela se a transferência foi feita ou recusada (item 9).
+1. ~~**Só aceitar escrita com a maioria das cópias viva** (item 20).~~ ✅ feito em 12/dez (maioria das cópias
+   conhecidas, aprendida sozinha; teste em `como_testar.md` 4g). **Na apresentação, abrir 3 Dados.**
+2. ~~**Busca que leva à transferência**~~ (item 13). ✅ feito em 12/dez.
+3. ~~**Transferência aceitando nome ou UID**~~ (item 14). ✅ feito em 12/dez.
+4. ~~Opcional: login perguntando só "Nome:"~~ (item 15). ✅ feito em 12/dez.
+5. ~~Opcional: o Controle mostrar o resultado da transferência~~ (item 9). ✅ feito em 12/dez.
 
 ### 5. Estudar e perguntar
 - Estudar `docs/duvidas-do-lab.md` inteiro, com prioridade para o item 6 (a trava) e o item 20 (perda no religamento).
@@ -50,7 +53,8 @@ Como rodar e testar: `docs/como_testar.md`. O porquê de cada decisão: `docs/hi
 - Copiar a folha de comandos (`RODAR_NO_LAB.md`, seção 8) para o papel.
 
 ## Opcional (se sobrar tempo)
-- Partição primária: se a rede dividir, só o lado com a maioria continua.
+- ~~Partição primária: se a rede dividir, só o lado com a maioria continua.~~ Feito em 12/dez (maioria para escrever
+  + merge que consolida os estados; teste em `docs/como_testar.md` 4h).
 - Criptografia: hash da senha, `SYM_ENCRYPT` no XML, TLS no gRPC.
 - **Descoberta automática do NameServer** (multicast): dispensa digitar o IP; `-Dnameserver=IP:50050` continua como plano B.
 - Interface gráfica.

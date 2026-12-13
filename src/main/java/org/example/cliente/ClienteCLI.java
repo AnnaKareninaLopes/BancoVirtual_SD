@@ -103,7 +103,7 @@ public class ClienteCLI {
         System.out.println(" 1) Saldo");
         System.out.println(" 2) Extrato");
         System.out.println(" 3) Transferir");
-        System.out.println(" 4) Buscar pessoa pelo nome");
+        System.out.println(" 4) Buscar pessoa pelo nome (e transferir)");
         System.out.println(" 0) Sair da conta");
         rodape();
         switch (perguntar("Escolha: ")) {
@@ -136,7 +136,9 @@ public class ClienteCLI {
     // Operações
     // =====================================================================
     private void entrar() {
-        String identificador = perguntar("Nome ou UID: ");
+        // Pergunta só o nome (ninguém decora o UID). O Controle continua aceitando o UID aqui, em silêncio:
+        // o nome é trocado pelo UID lá dentro, e é o UID que a sessão usa (item 15 de docs/duvidas-do-lab.md).
+        String identificador = perguntar("Nome: ");
         String senha = perguntar("Senha: ");
         RespostaLogin r = chamar(b -> b.login(PedidoLogin.newBuilder()
                 .setIdentificador(identificador).setSenha(senha).build()), PRAZO_SEGUNDOS);
@@ -188,27 +190,50 @@ public class ClienteCLI {
         }
     }
 
+    // Busca pelo nome (a "chave PIX"): mostra o UID e já oferece transferir para a pessoa achada.
     private void buscarPessoa() {
         String nome = perguntar("Nome da pessoa: ");
         Resultado r = chamar(b -> b.buscarPorNome(Nome.newBuilder().setNome(nome).build()), PRAZO_SEGUNDOS);
         if (r == null) return;
-        System.out.println(r.getOk() ? nome + " -> UID " + r.getUid() : "Ninguém com esse nome.");
+        if (!r.getOk())              { System.out.println("Ninguém com esse nome."); return; }
+        System.out.println(nome + " -> UID " + r.getUid());
+        if (r.getUid().equals(uid))  { System.out.println("(é a sua conta)"); return; }
+        if (simOuNao("Transferir para " + nome + "? (s/n): ")) transferirPara(r.getUid(), nome);
     }
 
+    // Item 3 do menu: pergunta o destino (nome ou UID) e transfere.
     private void transferir() {
-        // 1. Destino pelo NOME (a "chave PIX"): o banco devolve o UID
-        String nomeDestino = perguntar("Para quem? (nome da pessoa): ");
-        Resultado busca = chamar(b -> b.buscarPorNome(Nome.newBuilder().setNome(nomeDestino).build()), PRAZO_SEGUNDOS);
+        // 1. Destino pelo NOME (a "chave PIX"): o banco devolve o UID. Se não achar e parecer um UID, usa como UID.
+        String destino = perguntar("Para quem? (nome ou UID): ");
+        Resultado busca = chamar(b -> b.buscarPorNome(Nome.newBuilder().setNome(destino).build()), PRAZO_SEGUNDOS);
         if (busca == null) return;
-        if (!busca.getOk())               { System.out.println("Ninguém com esse nome."); return; }
-        if (busca.getUid().equals(uid))   { System.out.println("Não é possível transferir para a própria conta."); return; }
+        if (busca.getOk()) {
+            transferirPara(busca.getUid(), destino);
+        } else if (pareceUid(destino)) {
+            // O Cliente não tem como saber o nome do dono desse UID; se a conta não existir, o Controle recusa
+            // ("Conta não encontrada.") antes de mexer em qualquer saldo.
+            transferirPara(destino.trim().toLowerCase(), "a conta " + destino.trim());
+        } else {
+            System.out.println("Ninguém com esse nome (e não é um UID).");
+        }
+    }
+
+    // UID = UUID, como 7daaae35-c479-4f92-bdeb-a29ba791b7e2 (o formato que o Dados sorteia).
+    private static boolean pareceUid(String texto) {
+        return texto.trim().matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    // Transfere para um destino já conhecido (UID), vindo do menu "Transferir" ou da busca.
+    // nomeDestino é só para mostrar na tela.
+    private void transferirPara(String uidDestino, String nomeDestino) {
+        if (uidDestino.equals(uid)) { System.out.println("Não é possível transferir para a própria conta."); return; }
 
         // 2. Valor
         Long valor = lerValor(perguntar("Valor (ex.: 150 ou 150,50): "));
         if (valor == null) { System.out.println("Valor inválido."); return; }
 
         // 3. Igual à última, há pouco tempo? Pode ser engano (clique/pedido duplo): avisa antes
-        if (busca.getUid().equals(ultimaUidDestino) && valor == ultimoValor && ultimaQuando != null) {
+        if (uidDestino.equals(ultimaUidDestino) && valor == ultimoValor && ultimaQuando != null) {
             long minutos = Duration.between(ultimaQuando, LocalDateTime.now()).toMinutes();
             if (minutos < MINUTOS_AVISO_REPETIDA) {
                 System.out.println("Atenção: você transferiu " + dinheiro(valor) + " para " + nomeDestino
@@ -225,7 +250,7 @@ public class ClienteCLI {
 
         // 5. Número do pedido: se precisar reenviar, vai o MESMO número e o banco não transfere duas vezes
         PedidoTransferenciaCliente pedido = PedidoTransferenciaCliente.newBuilder()
-                .setToken(token).setUidDestino(busca.getUid()).setValorCentavos(valor)
+                .setToken(token).setUidDestino(uidDestino).setValorCentavos(valor)
                 .setIdPedido(UUID.randomUUID().toString()).build();
         System.out.println("Enviando... (pedido nº " + pedido.getIdPedido() + ")");
         Resultado r = chamar(b -> b.transferir(pedido), PRAZO_TRANSFERENCIA_SEGUNDOS);
@@ -240,7 +265,7 @@ public class ClienteCLI {
         System.out.println(r.getMensagem().isEmpty()
                 ? "Transferência feita: " + dinheiro(valor) + " para " + nomeDestino + "."
                 : r.getMensagem());
-        ultimaUidDestino = busca.getUid();
+        ultimaUidDestino = uidDestino;
         ultimoValor = valor;
         ultimaQuando = LocalDateTime.now();
     }

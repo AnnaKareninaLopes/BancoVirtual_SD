@@ -586,3 +586,115 @@ disso no teste em 2 computadores.
   as janelas de cada componente. Só é preciso internet (a mesma que o `git clone` usa).
 - **`COMO_RODAR.md`** (na raiz, com link no README): guia curto de como baixar, rodar (tudo / separado / vários PCs),
   parar, começar do zero e o que fazer em cada erro comum.
+
+## 24. Testes no laboratório e escrita só com a maioria (11–12/dez)
+
+- **Lab (11/dez), vários PCs Linux:** a trava funcionou entre PCs (transferências para a mesma conta e cruzadas, com
+  `-Dbanco.demora=10`), a réplica que cai e volta se atualizou, a troca de coordenador fez o rebind, e as sessões
+  sobreviveram à queda de todos os Controles. Anotações e explicações: `docs/duvidas-do-lab.md`.
+- **Problema encontrado (item 20):** com 3 Dados, as escritas foram feitas com **uma** cópia viva. Ao religar, as duas
+  desatualizadas abriram primeiro, fecharam o quórum (2) entre elas e ficaram prontas com o estado velho. A atualizada,
+  aberta por último, copiou o estado velho de quem já estava pronto. **As alterações se perderam.**
+- **Raiz:** o banco aceitava escrita com qualquer número de cópias vivas. Então existia escrita que só uma cópia
+  conhecia, e o quórum de religar podia não incluir essa cópia.
+- **Correção (12/dez): escrita só com a maioria.** É a ideia W + R > N dos slides (e a da partição primária):
+  - cada cópia do Dados lembra, no disco, o **maior número de cópias que já esteve junto** no grupo. Foi decidido
+    assim, e não com um `-Dbanco.total` fixo, porque não dá para saber antes quantas cópias o professor vai abrir;
+  - para **escrever**, o Dados pergunta ao grupo quantas cópias estão **prontas** (`Quorum.prontasNoGrupo`) e exige a
+    maioria desse número. Com menos, responde "Banco em modo leitura" (leituras continuam);
+  - para **religar**, o quórum é a mesma maioria (antes era 2 fixo; `-Dbanco.quorum` ainda força um valor, só para
+    testes). Banco novo: uma cópia basta;
+  - duas maiorias sempre têm alguém em comum, então a escrita mais nova sempre está no grupo que religa;
+  - **partição:** o número lembrado é o de antes da divisão, então só um lado pode ter a maioria e escrever.
+    Falta (opcional): ao juntar de novo, o lado menor copiar do maior;
+  - **preço (CAP):** com poucas cópias vivas o banco para de transferir. Para um banco, consistência vale mais que
+    disponibilidade. Com 2 cópias, uma caída já para as escritas: na apresentação, abrir 3 Dados;
+  - **só no Dados:** o Controle guarda só sessões; perder uma sessão obriga a logar de novo, sem perder dinheiro.
+- **Arquivos:** `comum/Quorum.java`, `dados/ServidorDados.java` (`copiasConhecidas` no estado e no disco, lido também
+  de arquivos antigos), `dados/DadosServiceImpl.java`. Docs: `como_testar.md` 4g, LEIAME (tirado o
+  `-Dbanco.quorum=2` dos comandos do Dados, que desligaria a regra), `COMO_RODAR.md`, `RODAR_NO_LAB.md`.
+- **Teste (12/dez, por mim, 3 cópias no mesmo PC):** 3 juntas → "para escrever: 2"; com 2 de 3 transferiu; com 1 de 3
+  recusou (transferir e criar); tudo desligado, a mais velha (versão 2) religou sozinha e esperou "1 de 2 (maioria de
+  3)"; com a segunda (versão 3), copiou a versão 3. Nada se perdeu.
+
+## 25. Cliente: a busca leva à transferência, e "Para quem?" aceita nome ou UID (12/dez)
+
+- **Por quê (itens 13 e 14 de `docs/duvidas-do-lab.md`):** no lab, a opção "Buscar pessoa" parecia inútil: mostrava um
+  UID que não servia para nada, porque a transferência só aceitava nome.
+- **Busca → transferência:** depois de achar (`Bia -> UID ...`), o Cliente pergunta `Transferir para Bia? (s/n)`. Com
+  **s**, segue a transferência normal. A busca continua sendo a operação do barema ("pesquisa pelo nome para obter
+  o ID da conta"), agora com uso para quem está na tela.
+- **"Para quem? (nome ou UID)":** procura primeiro como nome; se não achar e o texto tiver o formato de UID, usa como
+  UID. Se o UID não existir, o Controle recusa ("Conta não encontrada."), como já fazia.
+- **Como ficou o código:** a transferência foi dividida em `transferir` (pergunta o destino) e `transferirPara`
+  (valor, aviso de repetida, confirmação, número do pedido, envio). A busca chama a mesma `transferirPara`.
+  Só o `ClienteCLI.java` mudou: nada no `banco.proto` nem nos servidores.
+- **Teste (12/dez, por mim, banco inteiro no mesmo PC):** busca → s → transferiu $100 para Bia; UID da Bia em "Para
+  quem?" → transferiu $50; UID inexistente → "Conta não encontrada."; texto qualquer → "Ninguém com esse nome (e não é
+  um UID)."; buscar a própria conta → "(é a sua conta)"; busca → n → não transferiu. Saldo final da Ana: $850.
+
+## 26. Login só com "Nome:" e o Controle mostra o resultado da transferência (12/dez)
+
+- **Login (item 15 de `docs/duvidas-do-lab.md`):** o Cliente pergunta só `Nome:`. Ninguém decora o UID. O Controle
+  continua aceitando o UID no mesmo campo, sem avisar: o nome é trocado pelo UID lá dentro, e é o UID que a sessão
+  usa. Assim o "identificador e senha" do enunciado continua valendo ao pé da letra.
+- **Resultado no Controle (item 9):** antes, só o Cliente sabia se a transferência tinha dado certo. Agora a cópia do
+  Controle que executou escreve, logo depois do `destravei`: `[transferência] Ana -> Bia ($100,00): FEITA`,
+  `RECUSADA (Saldo insuficiente.)` ou `já tinha sido feita (pedido repetido...)`. A função `executarTransferencia`
+  confere as contas e chama `transferirComTravas` (a parte que trava); a função `mostrar` escreve o resultado.
+- **Teste (12/dez, por mim, banco inteiro):** login com `Nome:` e também com o UID digitado; $100 → `FEITA` numa
+  cópia do Controle; $5000 → `RECUSADA (Saldo insuficiente.)` na outra (o rodízio mandou cada uma para uma cópia).
+
+## 27. Partição: juntar os lados de novo (consolidar os estados) e o comando `isolar` (12/dez)
+
+- **O problema:** com a regra da maioria (seção 24), durante uma partição só o lado maior escreve; o lado menor fica
+  em modo leitura, parado numa versão **menor**. Quando a rede volta, o MERGE3 junta os grupos, mas o lado menor
+  continuava com os saldos velhos, e a próxima transferência seria aplicada em cima deles (réplicas diferentes).
+- **A correção (CURIOSIDADES, pág. 7: "consolidar os estados" depois da partição):** quando chega uma visão de merge
+  (`MergeView`, no `viewAccepted` do `ServidorDados`), cada réplica pergunta a versão de todas (`minhaVersao`). Quem
+  tem versão **menor** deixa de estar pronta (recusa pedidos, não grava no disco), copia o estado inteiro da mais atual
+  (`canal.getState`) e volta a ficar pronta. Quem já tem a maior escreve `Merge: minha versão (N) já é a mais atual`.
+  Código: `Quorum.consolidarDepoisDoMerge()`. Funciona porque só um lado pôde escrever: o de versão maior tem tudo.
+- **Simular a partição:** comandos `isolar` e `reconectar` no teclado do Dados. `isolar` põe o protocolo **DISCARD**
+  logo acima do UDP, descartando tudo o que entra e sai (como tirar o cabo). Em ~40 s (tempo do FD_ALL3; ~12 s depois da seção 28) cada lado
+  forma o seu grupo. Enquanto isolada, a réplica não se registra no NameServer (um PC sem cabo também não alcançaria).
+  `reconectar` tira o DISCARD; o MERGE3 junta os grupos. No teste levou de ~30 s a ~3 min (~20 s depois da seção 28) (o MERGE3 confere de
+  tempos em tempos; dá para encurtar na revisão do XML).
+- **Limite conhecido:** depois do `reconectar` e antes do merge, o lado menor pode se registrar no NameServer e
+  responder saldos antigos por alguns instantes. Escrever ele não escreve (modo leitura), então o dinheiro não erra.
+- **Teste (12/dez, por mim, 3 Dados):** `isolar` no Dados 3 → Dados 1 e 2 formam `[1, 2]`; transferência feita no
+  Dados 1 (versão 3); no Dados 3, `transferir` → modo leitura (versão 2). `reconectar` → no Dados 3:
+  `Merge: eu estava no lado menor da partição (versão 2; a mais atual é 3). Copiando...` e `Pronta: versão 3`;
+  nos outros: `já é a mais atual`. Depois, transferência pelo Dados 3 → as 3 na versão 4, saldos iguais, montante OK.
+  Repetido com o Dados 3 reiniciado: não se registrou enquanto isolado; merge copiou a versão 5.
+
+## 28. Revisão da pilha de protocolos (XML) (12/dez)
+
+- **Comparação com o padrão:** o `udp.xml` que vem dentro do jar do JGroups 5.3.24 é exatamente a pilha de onde
+  partimos. A nossa era igual a ele + `SEQUENCER` (+ `bind_addr` e endereço de multicast). Nenhum valor tinha sido mudado.
+- **Tirado: `RED`** (*Random Early Drop*). Descarta mensagens de propósito quando a fila de envio está quase cheia,
+  para aliviar redes congestionadas. O banco manda poucas mensagens pequenas, a fila nunca enche: não ajudaria, e cada
+  descarte seria um reenvio (NAKACK2). Os XMLs TCP nunca tiveram RED.
+- **Encurtados (rede pequena do lab, para queda e volta aparecerem rápido na apresentação):**
+  - `FD_ALL3` timeout 40 s → 12 s, interval 8 s → 3 s: um PC travado / sem cabo sai do grupo em ~12 s.
+    (Processo fechado continua saindo na hora, pelo `FD_SOCK2`.) Não pus menos que isso para um PC lento do lab
+    (ex.: compilando) não ser expulso à toa.
+  - `MERGE3` 10 s..30 s → 2 s..8 s: depois de uma partição, os lados se juntam em ~20 s (antes: de 30 s a 3 min).
+- **Mantidos, com o motivo** (está num comentário em cima de cada protocolo, no `jgroups-banco.xml`):
+  UDP, PING, MERGE3 (partição), FD_SOCK2 + FD_ALL3 (um vê processo morto, o outro PC travado/cabo), VERIFY_SUSPECT2,
+  BARRIER (o STATE_TRANSFER precisa), NAKACK2 + UNICAST3 (entrega confiável), STABLE (limpa memória), GMS (view e
+  coordenador), MFC + UFC (controle de fluxo: CURIOSIDADES), SEQUENCER (ordem total), FRAG2 (o estado pode passar de
+  64 KB: CURIOSIDADES), STATE_TRANSFER (getState/setState); CENTRAL_LOCK2 só no Controle.
+- **Mesmos tempos** nos XMLs TCP (`*-tcp.xml`), que remetem ao `jgroups-banco.xml` para as explicações.
+- **Teste (12/dez, por mim):** 3 Dados + 2 Controles com as pilhas novas. Transferência pelo Controle com trava OK.
+  `isolar` no Dados 3: partição percebida em 13–16 s; `reconectar`: merge em 23 s, Dados 3 copiou a versão nova,
+  montante OK nos 3. Dados e Controle sobem também com os XMLs TCP.
+
+## 29. Relatório (12/dez)
+
+- `docs/Relatorio_BancoVirtual.docx` e `.pdf` (6 páginas), com as partes que o enunciado pede (pág. 1, item 5):
+  arquitetura (figura do mapa + tabela dos componentes), decisões de projeto (gRPC/NameServer, ordem total com
+  SEQUENCER e por que não Lamport, UID, lock, balanceamento, idempotência, disco/quórum/maioria, partição),
+  pilha de protocolos com os parâmetros e o porquê de cada um (e o RED tirado), pontos fortes e fracos, como rodar.
+- Faltam os nomes do trio na capa (`[NOME 1]`...).
+

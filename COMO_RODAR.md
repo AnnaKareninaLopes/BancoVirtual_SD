@@ -39,7 +39,9 @@ git pull
 - Na **primeira vez** demora alguns minutos. O script baixa o Java 25 para `jre-linux/` e o Maven para `ferramentas/`,
   depois compila e gera `target/banco.jar`. Nas outras vezes abre direto.
 - Abrem **7 janelas**, nesta ordem: NameServer, Dados 1, Dados 2, Controle 1, Controle 2, Gateway e ClienteCLI.
-- São 2 réplicas de cada servidor porque o **quórum** padrão é 2. Uma réplica sozinha fica em "Aguardando quórum".
+- São 2 réplicas de cada servidor porque o **quórum** do Controle é 2 (um sozinho fica em "Aguardando quórum").
+  O Dados só aceita escrita com a **maioria** das cópias que já estiveram juntas: com 2, as duas; com 3, duas.
+  **Na apresentação, abra 3 Dados** (`./banco.sh dados -Dbanco.replica=3`): aí uma pode cair e o banco continua transferindo.
 - Espere aparecer `Pronta` nas janelas dos servidores. Depois use a janela do **ClienteCLI**.
 
 **Para fechar tudo:**
@@ -132,6 +134,7 @@ rm -rf estado
 | `Permission denied` ao rodar `./banco.sh` | Use `bash banco.sh tudo` |
 | `nenhum terminal encontrado` | Use o jeito separado (seção 4), um terminal por componente |
 | `Aguardando quórum: 1 de 2` | Falta subir a 2ª réplica, ou use `-Dbanco.quorum=1` |
+| `Banco em modo leitura: só 1 de 3 réplicas do Dados online` | Faltam cópias do Dados: religue uma (a mesma linha de antes). É de propósito: evita perder dados |
 | Cliente diz "O banco não está respondendo" | Espere os servidores ficarem `Pronta`. Confira se o NameServer está rodando e se o `-Dnameserver=` está certo |
 | `$'\r': command not found` | O `banco.sh` está com fim de linha do Windows. Faça um clone novo (o `.gitattributes` corrige) |
 | Erro ao baixar o Java ou o Maven | Sem internet, ou a rede bloqueia o site. Teste com `curl -I https://api.adoptium.net` |

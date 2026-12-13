@@ -1,47 +1,80 @@
 <!--
-  Pilha de protocolos do canal "Controle".
-  Igual ao jgroups-banco.xml (canal "Dados") + CENTRAL_LOCK2 (lock distribuído das contas).
+  Pilha de protocolos do canal "Controle" (as réplicas que recebem os pedidos do Gateway e fazem as transferências).
+  É a mesma do jgroups-banco.xml (canal "Dados"), revisada em 12/dez (sem RED, tempos do FD_ALL3 e do MERGE3
+  encurtados: a explicação de cada protocolo e do que foi tirado está lá), com duas diferenças:
+    - multicast próprio (239.8.8.9:45589), para os dois canais não se misturarem;
+    + CENTRAL_LOCK2 no topo: o lock distribuído das contas (LockService).
   O lock só existe nesta camada: o Dados não usa, então lá ele não entra (barema: evitar protocolos desnecessários).
 
   CENTRAL_LOCK2: os pedidos de trava vão ao coordenador, que tem a fila e concede por ordem de chegada.
   Se o coordenador cai, o novo pergunta a todos quais travas existiam e reconstrói a tabela.
   Depreciado pelo autor do JGroups (falha em partição de rede); escolha explicada no histórico (seção 14).
-
-  TODO (dia 10): revisar cada protocolo e justificar no relatório.
+  Se a rede do lab bloquear multicast: jgroups-controle-tcp.xml.
 -->
 <config xmlns="urn:org:jgroups"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="urn:org:jgroups http://www.jgroups.org/schema/jgroups.xsd">
 
-    <!-- Transporte: multicast IP (UDP). Porta de multicast diferente do canal Dados. -->
+    <!-- TRANSPORTE. Leva os pacotes pela rede. Multicast IP: uma mensagem enviada uma vez chega a todos os membros. -->
     <UDP bind_addr="${jgroups.bind_addr:site_local,loopback}"
          mcast_addr="${jgroups.udp.mcast_addr:239.8.8.9}"
          mcast_port="${jgroups.udp.mcast_port:45589}"/>
 
-    <RED/>
-    <!-- Descoberta de membros -->
+    <!-- DESCOBERTA. Ao entrar, manda um multicast "quem está no grupo Controle?" e acha o coordenador. -->
     <PING/>
-    <MERGE3 max_interval="30s" min_interval="10s"/>
-    <!-- Detecção de falhas -->
+
+    <!-- PARTIÇÃO. Cada membro anuncia de vez em quando qual view tem. Se dois grupos com o mesmo nome se enxergam
+         de novo (a rede voltou), o MERGE3 os junta numa view só (MergeView). Sem ele, os dois lados ficariam
+         separados para sempre. -->
+    <MERGE3 min_interval="2s" max_interval="8s"/>
+
+    <!-- DETECÇÃO DE FALHAS (dois jeitos, um cobre o que o outro não vê):
+         FD_SOCK2: cada membro mantém uma conexão TCP com o vizinho. Se o processo morre, a conexão fecha: na hora.
+         FD_ALL3:  todos mandam "estou vivo" a cada 3 s. Quem fica 12 s calado é suspeito (PC travado, cabo solto:
+                   casos em que a conexão não fecha e o FD_SOCK2 não percebe).
+         VERIFY_SUSPECT2: antes de tirar o suspeito do grupo, confere mais uma vez (evita expulsar à toa). -->
     <FD_SOCK2/>
-    <FD_ALL3/>
+    <FD_ALL3 timeout="12s" interval="3s"/>
     <VERIFY_SUSPECT2 timeout="1.5s"/>
+
+    <!-- BARREIRA. Segura as mensagens que chegam enquanto o estado está sendo copiado (STATE_TRANSFER precisa dele):
+         assim quem recebe o estado não perde nem aplica duas vezes uma escrita feita no meio da cópia. -->
     <BARRIER/>
-    <!-- Entrega confiável (multicast e unicast) -->
+
+    <!-- ENTREGA CONFIÁVEL. O UDP pode perder pacotes; estes numeram as mensagens e pedem de novo as que faltam.
+         NAKACK2: para multicast (mensagens para o grupo), entregues na ordem de quem enviou (FIFO).
+         UNICAST3: o mesmo para mensagens de um membro para outro (respostas dos RPCs, cópia de estado). -->
     <pbcast.NAKACK2 xmit_interval="0.5s"/>
     <UNICAST3 xmit_interval="0.5s"/>
+
+    <!-- LIMPEZA. Para poder reenviar, cada um guarda as mensagens enviadas. O STABLE descobre quais já chegaram a
+         todos e libera a memória delas. -->
     <pbcast.STABLE desired_avg_gossip="50s" max_bytes="4M"/>
-    <!-- Composição do grupo (views, coordenador) -->
+
+    <!-- GRUPO. Entradas e saídas, a lista de membros (view) e o coordenador (o 1º da lista).
+         É a view que o viewAccepted recebe; o coordenador é quem se registra no NameServer. -->
     <pbcast.GMS print_local_addr="true" join_timeout="1s"/>
-    <!-- Controle de fluxo -->
+
+    <!-- CONTROLE DE FLUXO (CURIOSIDADES do enunciado). Quem envia tem um limite de "créditos"; o receptor devolve
+         créditos quando processa. Assim um PC lento não é afogado por um rápido.
+         MFC: para multicast. UFC: para unicast. -->
     <MFC max_credits="4M" min_threshold="0.4"/>
     <UFC max_credits="4M" min_threshold="0.4"/>
-    <!-- Ordem total: tudo passa pelo coordenador, que numera as mensagens -->
+
+    <!-- ORDEM TOTAL. Toda mensagem para o grupo passa pelo coordenador, que dá um número a ela; todos entregam na
+         ordem dos números. Duas transferências simultâneas são aplicadas na MESMA ordem em todas as réplicas,
+         então os saldos nunca divergem. -->
     <SEQUENCER/>
-    <!-- Fragmentação de mensagens grandes -->
+
+    <!-- FRAGMENTAÇÃO (CURIOSIDADES). Um pacote UDP cabe ~64 KB. A cópia do estado (todas as contas e extratos) vai
+         numa mensagem só e pode passar disso: o FRAG2 corta em pedaços de 60 KB e remonta do outro lado. -->
     <FRAG2 frag_size="60K"/>
-    <!-- Transferência de estado (getState/setState): sessões dos clientes online -->
+
+    <!-- TRANSFERÊNCIA DE ESTADO. canal.getState(): quem entra (ou volta) recebe o estado de outra réplica
+         (getState na fonte, setState em quem pediu). No Controle, o estado são as sessões dos clientes logados. -->
     <pbcast.STATE_TRANSFER/>
-    <!-- Lock distribuído (LockService) -->
+
+    <!-- LOCK DISTRIBUÍDO (só no Controle). LockService: a cópia do Controle que faz a transferência trava as duas
+         contas; outra cópia que queira mexer numa delas espera. O coordenador guarda a fila de travas. -->
     <CENTRAL_LOCK2/>
 </config>

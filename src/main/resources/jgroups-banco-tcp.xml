@@ -2,6 +2,9 @@
   Pilha reserva do canal "Dados" com TCP (sem depender de multicast UDP).
   Mantém a mesma ordem/garantias do jgroups-banco.xml (SEQUENCER e STATE_TRANSFER),
   trocando só o transporte e a descoberta de membros.
+  Revisão de 12/dez: mesmos tempos do jgroups-banco.xml (FD_ALL3 12s/3s, MERGE3 2s..8s). O RED não entra
+  (como no jgroups-banco.xml). A explicação de cada protocolo está no jgroups-banco.xml; aqui mudam só o transporte (TCP)
+  e a descoberta (TCPPING), e o NAKACK2 não tenta multicast.
 -->
 <config xmlns="urn:org:jgroups"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -19,11 +22,11 @@
              port_range="2"/>
 
     <!-- Junta subgrupos separados após queda temporária ou partida fora de ordem -->
-    <MERGE3 max_interval="30s" min_interval="10s"/>
+    <MERGE3 min_interval="2s" max_interval="8s"/>
 
     <!-- Detecção de réplicas que caem ou travam, para atualizar a view e fazer rebind se mudar o coord -->
     <FD_SOCK2/>
-    <FD_ALL3/>
+    <FD_ALL3 timeout="12s" interval="3s"/>
     <VERIFY_SUSPECT2 timeout="1.5s"/>
 
     <!-- Segura mensagens em momentos críticos de coordenação/visão -->

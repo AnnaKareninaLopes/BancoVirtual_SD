@@ -1,45 +1,81 @@
 <!--
-  Pilha de protocolos do Banco Virtual (canais "Dados" e "Controle").
+  Pilha de protocolos do canal "Dados" (as réplicas que guardam as contas).
+  O canal "Controle" usa o jgroups-controle.xml: esta mesma pilha + CENTRAL_LOCK2.
 
-  Ponto de partida: udp.xml que vem dentro do JGroups 5.5.8 (configuração padrão).
-  Mudanças em relação ao padrão:
-    - SEQUENCER: ordem TOTAL das mensagens (todas as réplicas aplicam as escritas na mesma ordem).
-      Posição igual à do sequencer.xml que vem com o JGroups.
-    - UDP bind_addr: pode ser escolhido com -Djgroups.bind_addr=IP (como nos scripts da aula).
+  Ponto de partida: o udp.xml padrão que vem dentro do jar do JGroups. Foi copiado da 5.5.8, mas desde 06/dez o
+  projeto usa a 5.3.24 (por causa do lock, ver histórico seção 14). A pilha é a mesma nas duas versões.
 
-  TODO (dia 10): revisar cada protocolo, tirar o que não for necessário e justificar no relatório.
+  O que mudou em relação ao udp.xml padrão (revisão de 12/dez):
+    + SEQUENCER: ordem TOTAL. Todas as réplicas aplicam as escritas na mesma ordem (posição igual à do sequencer.xml).
+    + UDP: bind_addr escolhível (-Djgroups.bind_addr=IP) e endereço de multicast próprio do Dados.
+    - RED (Random Early Drop) foi TIRADO. Ele descarta mensagens de propósito quando a fila de envio está
+      quase cheia, para aliviar redes congestionadas. O banco manda poucas mensagens pequenas: a fila nunca
+      enche, então ele não ajudaria; e se descartasse, cada mensagem perdida teria de ser reenviada (NAKACK2).
+    ~ Tempos encurtados para uma rede pequena (o lab), para a queda e a volta aparecerem rápido:
+        FD_ALL3  timeout 40s -> 12s, interval 8s -> 3s   (uma réplica travada sai do grupo em ~12 s, não 40 s)
+        MERGE3   10s..30s    -> 2s..8s                    (depois de uma partição, os lados se juntam em segundos)
+  Todo o resto ficou com os valores do padrão. Se a rede do lab bloquear multicast: jgroups-banco-tcp.xml.
 -->
 <config xmlns="urn:org:jgroups"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="urn:org:jgroups http://www.jgroups.org/schema/jgroups.xsd">
 
-    <!-- Transporte: multicast IP (UDP) -->
+    <!-- TRANSPORTE. Leva os pacotes pela rede. Multicast IP: uma mensagem enviada uma vez chega a todos os membros. -->
     <UDP bind_addr="${jgroups.bind_addr:site_local,loopback}"
          mcast_addr="${jgroups.udp.mcast_addr:239.8.8.8}"
          mcast_port="${jgroups.udp.mcast_port:45588}"/>
 
-    <RED/>
-    <!-- Descoberta de membros -->
+    <!-- DESCOBERTA. Ao entrar, manda um multicast "quem está no grupo Dados?" e acha o coordenador. -->
     <PING/>
-    <MERGE3 max_interval="30s" min_interval="10s"/>
-    <!-- Detecção de falhas -->
+
+    <!-- PARTIÇÃO. Cada membro anuncia de vez em quando qual view tem. Se dois grupos com o mesmo nome se enxergam
+         de novo (a rede voltou), o MERGE3 os junta numa view só (MergeView). Aí o lado que ficou atrás copia o
+         estado do mais atual (Quorum.consolidarDepoisDoMerge). Sem ele, os dois lados ficariam separados para sempre. -->
+    <MERGE3 min_interval="2s" max_interval="8s"/>
+
+    <!-- DETECÇÃO DE FALHAS (dois jeitos, um cobre o que o outro não vê):
+         FD_SOCK2: cada membro mantém uma conexão TCP com o vizinho. Se o processo morre, a conexão fecha: na hora.
+         FD_ALL3:  todos mandam "estou vivo" a cada 3 s. Quem fica 12 s calado é suspeito (PC travado, cabo solto:
+                   casos em que a conexão não fecha e o FD_SOCK2 não percebe).
+         VERIFY_SUSPECT2: antes de tirar o suspeito do grupo, confere mais uma vez (evita expulsar à toa). -->
     <FD_SOCK2/>
-    <FD_ALL3/>
+    <FD_ALL3 timeout="12s" interval="3s"/>
     <VERIFY_SUSPECT2 timeout="1.5s"/>
+
+    <!-- BARREIRA. Segura as mensagens que chegam enquanto o estado está sendo copiado (STATE_TRANSFER precisa dele):
+         assim quem recebe o estado não perde nem aplica duas vezes uma escrita feita no meio da cópia. -->
     <BARRIER/>
-    <!-- Entrega confiável (multicast e unicast) -->
+
+    <!-- ENTREGA CONFIÁVEL. O UDP pode perder pacotes; estes numeram as mensagens e pedem de novo as que faltam.
+         NAKACK2: para multicast (mensagens para o grupo), entregues na ordem de quem enviou (FIFO).
+         UNICAST3: o mesmo para mensagens de um membro para outro (respostas dos RPCs, cópia de estado). -->
     <pbcast.NAKACK2 xmit_interval="0.5s"/>
     <UNICAST3 xmit_interval="0.5s"/>
+
+    <!-- LIMPEZA. Para poder reenviar, cada um guarda as mensagens enviadas. O STABLE descobre quais já chegaram a
+         todos e libera a memória delas. -->
     <pbcast.STABLE desired_avg_gossip="50s" max_bytes="4M"/>
-    <!-- Composição do grupo (views, coordenador) -->
+
+    <!-- GRUPO. Entradas e saídas, a lista de membros (view) e o coordenador (o 1º da lista).
+         É a view que o viewAccepted recebe; o coordenador é quem se registra no NameServer. -->
     <pbcast.GMS print_local_addr="true" join_timeout="1s"/>
-    <!-- Controle de fluxo -->
+
+    <!-- CONTROLE DE FLUXO (CURIOSIDADES do enunciado). Quem envia tem um limite de "créditos"; o receptor devolve
+         créditos quando processa. Assim um PC lento não é afogado por um rápido.
+         MFC: para multicast. UFC: para unicast. -->
     <MFC max_credits="4M" min_threshold="0.4"/>
     <UFC max_credits="4M" min_threshold="0.4"/>
-    <!-- Ordem total: tudo passa pelo coordenador, que numera as mensagens -->
+
+    <!-- ORDEM TOTAL. Toda mensagem para o grupo passa pelo coordenador, que dá um número a ela; todos entregam na
+         ordem dos números. Duas transferências simultâneas são aplicadas na MESMA ordem em todas as réplicas,
+         então os saldos nunca divergem. -->
     <SEQUENCER/>
-    <!-- Fragmentação de mensagens grandes -->
+
+    <!-- FRAGMENTAÇÃO (CURIOSIDADES). Um pacote UDP cabe ~64 KB. A cópia do estado (todas as contas e extratos) vai
+         numa mensagem só e pode passar disso: o FRAG2 corta em pedaços de 60 KB e remonta do outro lado. -->
     <FRAG2 frag_size="60K"/>
-    <!-- Transferência de estado (getState/setState) -->
+
+    <!-- TRANSFERÊNCIA DE ESTADO. canal.getState(): quem entra (ou volta) recebe o estado de outra réplica
+         (getState na fonte, setState em quem pediu). -->
     <pbcast.STATE_TRANSFER/>
 </config>

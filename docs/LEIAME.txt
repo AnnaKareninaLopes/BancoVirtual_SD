@@ -59,10 +59,16 @@ pacote) e o arquivo target/banco.jar.
     (arquivos estado/dados-<N>.bin e estado/controle-<N>.bin, salvos
     via arquivo temporário .tmp com troca atômica). Use números
     diferentes ao rodar múltiplas réplicas no mesmo PC.
-- -Dbanco.quorum=<N>    (padrão: 2)
+- -Dbanco.quorum=<N>    (padrão: Controle 2; Dados = maioria das cópias conhecidas)
     Quantidade mínima de réplicas online exigida ao religar o sistema
     para comparar versões, sincronizar estado e liberar o login (use 1
-    para testes locais com apenas uma réplica). Enquanto a réplica não
+    para testes locais com apenas uma réplica). No Dados, NÃO passe esta
+    opção no uso normal: sem ela, o quórum é a maioria do maior número de
+    cópias que já estiveram juntas (guardado no disco), e o Dados só
+    aceita escrita (abrir conta, transferir) com essa maioria de cópias
+    prontas. Com menos, fica em modo leitura (saldo, extrato e busca
+    continuam). Isso impede perder dados ao religar e, numa partição da
+    rede, só o lado com a maioria escreve. Enquanto a réplica não
     estiver pronta (!pronto), requisições gRPC recebem o aviso de que o
     banco está iniciando e aguardando réplicas.
 - -Dbanco.xml.dados=<arquivo.xml>      (padrão: jgroups-banco.xml)
@@ -94,12 +100,12 @@ respeitando a ordem de inicialização abaixo:
 --- Passo B: Iniciar réplicas do Servidor de Dados (ex.: 2 réplicas) ---
    # Terminal 1 (Réplica 1):
    java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
-        -Dbanco.replica=1 -Dbanco.quorum=2 \
+        -Dbanco.replica=1 \
         -cp target/banco.jar org.example.dados.ServidorDados
 
    # Terminal 2 (Réplica 2):
    java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
-        -Dbanco.replica=2 -Dbanco.quorum=2 \
+        -Dbanco.replica=2 \
         -cp target/banco.jar org.example.dados.ServidorDados
 
 --- Passo C: Iniciar réplicas do Servidor de Controle (ex.: 2 réplicas) ---
@@ -122,7 +128,8 @@ respeitando a ordem de inicialização abaixo:
         -cp target/banco.jar org.example.cliente.ClienteCLI
 
 Nota: Para testar rapidamente com apenas 1 réplica de Dados e 1 de
-Controle, passe -Dbanco.quorum=1 ao iniciar cada servidor.
+Controle, passe -Dbanco.quorum=1 ao iniciar o Controle. O Dados de um
+banco novo já fica pronto sozinho (maioria de 1 cópia conhecida).
 
 Caso o ambiente bloqueie multicast UDP, use os XMLs de contingência com
 TCP/TCPPING (variando -Djgroups.bind_port ao rodar mais de uma réplica
@@ -139,7 +146,7 @@ informe o endereço IP da máquina onde o NameServer está rodando usando
 Exemplo (substitua 192.168.0.10 pelo IP real do PC do NameServer):
 
    java -Djava.net.preferIPv4Stack=true --sun-misc-unsafe-memory-access=allow \
-        -Dnameserver=192.168.0.10:50050 -Dbanco.replica=2 -Dbanco.quorum=2 \
+        -Dnameserver=192.168.0.10:50050 -Dbanco.replica=2 \
         -cp target/banco.jar org.example.dados.ServidorDados
 
 O mesmo parâmetro -Dnameserver=<IP>:50050 deve ser usado ao iniciar
@@ -174,7 +181,7 @@ Opções extras: tudo o que for escrito depois do comando é repassado para
 a JVM. Exemplos:
 
    ./banco.sh tudo -Dbanco.quorum=1
-   ./banco.sh dados -Dbanco.replica=2 -Dbanco.quorum=2
+   ./banco.sh dados -Dbanco.replica=2
    ./banco.sh dados -Dbanco.xml.dados=jgroups-banco-tcp.xml -Djgroups.bind_port=7800
    ./banco.sh gateway -Dnameserver=192.168.0.10:50050
 
@@ -219,7 +226,8 @@ No rodapé da interface é exibido continuamente o montante total do banco
     rode mvn clean package, ou copie o target/banco.jar junto com o
     projeto.
 - Login não é liberado / requisição barrada enquanto inicia:
-    verifique o -Dbanco.quorum (padrão 2; com 1 réplica use -Dbanco.quorum=1)
+    verifique o -Dbanco.quorum (Controle: padrão 2, com 1 réplica use -Dbanco.quorum=1;
+    Dados: espera a maioria das cópias que já estiveram juntas)
     e aguarde a sincronização completar para que a réplica saia do estado
     de inicialização (!pronto).
 - Componentes não se encontram / falha de multicast UDP:

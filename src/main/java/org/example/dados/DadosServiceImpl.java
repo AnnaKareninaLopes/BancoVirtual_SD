@@ -35,6 +35,8 @@ public class DadosServiceImpl extends DadosGrpc.DadosImplBase {
             String uid = servidor.criarConta(pedido.getNome(), pedido.getSenha());
             if (uid != null) r.setOk(true).setUid(uid);
             else             r.setOk(false).setMensagem("Já existe conta com o nome " + pedido.getNome());
+        } catch (ServidorDados.ModoLeitura e) {           // poucas réplicas prontas: recusa sem escrever
+            r.setOk(false).setMensagem(e.getMessage());
         } catch (Exception e) {
             r.setOk(false).setMensagem("Erro nas réplicas: " + e.getMessage());
         }

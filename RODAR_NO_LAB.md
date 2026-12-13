@@ -166,6 +166,8 @@ aparecem nas janelas Controle 1 e Controle 2.
 
 **O mínimo para o banco funcionar:** 1 NameServer, 1 Gateway, **2 Dados** e **2 Controles**, em qualquer PC.
 Com menos de 2 cópias, elas ficam em `Aguardando quórum` (ou use `-Dbanco.quorum=1` em todas).
+**Dados (desde 12/dez):** só aceita transferir com a **maioria** das cópias que já estiveram juntas (3 juntas → 2 vivas).
+Com menos, "modo leitura". Abra **3 Dados** para poder derrubar um e continuar transferindo.
 
 ### PC 1
 

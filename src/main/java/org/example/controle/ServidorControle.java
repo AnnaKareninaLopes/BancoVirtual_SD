@@ -267,13 +267,28 @@ public class ServidorControle implements Receiver {
     // pede ao Dados, destrava. É public porque o coordenador chama pelo RpcDispatcher.
     public Desfecho executarTransferencia(String idPedido, String uidOrigem, String uidDestino, long valor)
             throws InterruptedException {
-        if (uidOrigem.equals(uidDestino)) return Desfecho.erro("Não é possível transferir para a própria conta.");
-        if (valor <= 0)                   return Desfecho.erro("Valor inválido.");
+        if (uidOrigem.equals(uidDestino)) return mostrar("pedido " + idPedido, Desfecho.erro("Não é possível transferir para a própria conta."));
+        if (valor <= 0)                   return mostrar("pedido " + idPedido, Desfecho.erro("Valor inválido."));
         RespostaSaldo contaO = chamarDados(d -> d.saldo(Uid.newBuilder().setUid(uidOrigem).build()));
         RespostaSaldo contaD = chamarDados(d -> d.saldo(Uid.newBuilder().setUid(uidDestino).build()));
-        if (!contaO.getOk() || !contaD.getOk()) return Desfecho.erro("Conta não encontrada.");
+        if (!contaO.getOk() || !contaD.getOk()) return mostrar("pedido " + idPedido, Desfecho.erro("Conta não encontrada."));
         String quem = contaO.getNome() + " -> " + contaD.getNome() + " (" + formatar(valor) + ")";
+        return mostrar(quem, transferirComTravas(idPedido, uidOrigem, uidDestino, valor, contaO, contaD, quem));
+    }
 
+    // Escreve na tela desta réplica o resultado da transferência (antes, só o Cliente sabia se tinha dado certo).
+    private static Desfecho mostrar(String quem, Desfecho d) {
+        String resultado = !d.ok()                 ? "RECUSADA (" + d.mensagem() + ")"
+                         : d.mensagem().isEmpty()  ? "FEITA"
+                         :                           "já tinha sido feita (pedido repetido; não fiz de novo)";
+        System.out.println("[transferência] " + quem + ": " + resultado);
+        return d;
+    }
+
+    // A parte com as travas: trava as duas contas, confere pedido repetido e saldo, pede ao Dados, destrava.
+    private Desfecho transferirComTravas(String idPedido, String uidOrigem, String uidDestino, long valor,
+                                         RespostaSaldo contaO, RespostaSaldo contaD, String quem)
+            throws InterruptedException {
         // Ordem fixa (menor UID primeiro): duas transferências cruzadas (Ana->Bia e Bia->Ana)
         // tentam travar a MESMA conta primeiro. Uma espera a outra, e não acontece deadlock.
         boolean origemPrimeiro = uidOrigem.compareTo(uidDestino) < 0;

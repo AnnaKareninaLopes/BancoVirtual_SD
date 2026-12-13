@@ -241,9 +241,10 @@ normalmente, a Ana continua logada, e o dinheiro saiu **uma** vez (conferir no e
 
 ## 4f. Disco + quórum ao religar (passo 7)
 
-**Atenção (vale para todos os testes a partir de agora):** o quórum padrão é **2**. Uma réplica sozinha do Dados
-(ou do Controle) fica em `Aguardando quórum: 1 de 2` e o login fica bloqueado. Ou abra **2 cópias**, ou use
-`-Dbanco.quorum=1` (teste rápido). Duas cópias no mesmo PC precisam de **números diferentes**
+**Atenção (vale para todos os testes a partir de agora):** o quórum do **Controle** é **2**: um Controle sozinho fica
+em `Aguardando quórum: 1 de 2` e o login fica bloqueado. Ou abra **2 cópias**, ou use `-Dbanco.quorum=1` (teste
+rápido). O **Dados** (desde 12/dez, seção 4g) espera a **maioria das cópias que já estiveram juntas**: num banco
+novo, uma cópia basta; depois que 3 estiveram juntas, precisa de 2. Duas cópias no mesmo PC precisam de **números diferentes**
 (`-Dbanco.replica=1`, `-Dbanco.replica=2`...), senão as duas usam o mesmo arquivo em `estado/`.
 No IntelliJ: duplicar a configuração (ex.: `Dados 1` e `Dados 2`), cada uma com o seu `-Dbanco.replica=N` nas VM options.
 O jeito mais fácil é o `banco.sh` (abaixo), que já faz isso.
@@ -254,15 +255,58 @@ Para cada `./banco.sh <algo>` sozinho, abra uma **janela nova do Git Bash** (no 
 | # | O que fazer | O que deve aparecer |
 |---|---|---|
 | 0 | `./banco.sh parar` e apagar a pasta `estado/` (`rm -rf estado`) | começa do zero |
-| 1 | `./banco.sh tudo` | Dados 1: `Aguardando quórum: 1 de 2`; quando o Dados 2 abre: `Quórum atingido` e `Pronta: versão 0`. Igual nos Controles. Pasta `estado/` com `dados-1.bin`, `dados-2.bin`, `controle-1.bin`, `controle-2.bin` |
+| 1 | `./banco.sh tudo` | Dados 1 (banco novo): `Quórum atingido (1 réplicas)` e `Pronta: versão 0`; o Dados 2 copia dele, e os dois mostram `Cópias conhecidas do Dados: 2`. Controle 1: `Aguardando quórum: 1 de 2` até o Controle 2 abrir. Pasta `estado/` com `dados-1.bin`, `dados-2.bin`, `controle-1.bin`, `controle-2.bin` |
 | 2 | No Cliente: abrir conta Ana e Bia, entrar como Ana, transferir $100 para Bia | normal |
 | 3 | **Persistência:** `./banco.sh parar` e `./banco.sh tudo` de novo | Dados: `Lido do disco: 2 conta(s), versão 3`. No Cliente novo: entrar como Ana → saldo $900, extrato com a transferência, montante OK |
 | 4 | Com o `tudo` aberto: `./banco.sh dados -Dbanco.replica=3` (janela nova) | `Pronta: versão 3 (copiada de ..., o banco já estava funcionando)` |
 | 5 | Fechar o **Dados 3** (Ctrl+C). No Cliente: transferir $200 para Bia | Ana $700. O `estado/dados-3.bin` ficou com a versão **antiga** (3) |
-| 6 | `./banco.sh parar`. Abrir **só**: `./banco.sh nameserver` e `./banco.sh dados -Dbanco.replica=3` | Dados 3: `Lido do disco: ... versão 3` e `Aguardando quórum: 1 de 2`. Digitar `criar x 1` → `Réplica ainda não está pronta` |
+| 6 | `./banco.sh parar`. Abrir **só**: `./banco.sh nameserver` e `./banco.sh dados -Dbanco.replica=3` | Dados 3: `Lido do disco: ... versão 3` e `Aguardando quórum: 1 de 2 réplicas (maioria de 3 cópias conhecidas)`. Digitar `criar x 1` → `Réplica ainda não está pronta` |
 | 7 | Abrir `./banco.sh dados -Dbanco.replica=1` | Dados 3: `Quórum atingido ... Versão mais atual: 4` e `Pronta: versão 4 (copiada de ...)`. `listar` no Dados 3: Ana **$700** (o valor novo, não o antigo) |
 | 8 | **Sessão do Controle:** `./banco.sh parar`, `./banco.sh tudo`, entrar como Ana. Fechar os **dois** Controles (Ctrl+C) e reabrir: `./banco.sh controle -Dbanco.replica=1` e `./banco.sh controle -Dbanco.replica=2` | Controle: `Lido do disco: 1 sessão(ões)`. No Cliente (sem entrar de novo): `1` (Saldo) funciona: a sessão continuou valendo |
 | 9 | `./banco.sh dados -Dbanco.quorum=1` sozinho (com tudo fechado, só o NameServer) | fica pronta sozinha (quórum 1, para testes rápidos) |
+
+---
+
+## 4g. Escrita só com a maioria das cópias do Dados (12/dez, item 20 de `docs/duvidas-do-lab.md`)
+
+**A regra:** cada cópia do Dados lembra (no disco) o **maior número de cópias que já esteve junto** no grupo. Para
+**escrever** (abrir conta, transferir), precisa de **mais da metade** desse número prontas; para **religar**, espera
+essa mesma maioria. Com menos, o banco fica em **modo leitura**: saldo, extrato e busca funcionam.
+
+| Cópias que já estiveram juntas | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Prontas para escrever / religar | 1 | 2 | 2 | 3 | 3 |
+
+O número aparece no `listar` de qualquer Dados: `(versão N | cópias conhecidas 3, para escrever precisa de 2 prontas)`.
+Para esquecer o número, apagar a pasta `estado/` (com tudo desligado).
+
+| # | O que fazer | O que deve aparecer |
+|---|---|---|
+| 0 | `./banco.sh parar`, `rm -rf estado`, `./banco.sh tudo` e mais `./banco.sh dados -Dbanco.replica=3` | nos Dados: `Cópias conhecidas do Dados: 3 (antes 2). Para escrever: 2 prontas.` |
+| 1 | No Cliente: abrir Ana e Bia, entrar como Ana | normal |
+| 2 | Fechar o **Dados 3**. Transferir $100 para Bia | **feita** (2 de 3 prontas) |
+| 3 | Fechar o **Dados 2**. Transferir $100 para Bia | `Não foi feita: Banco em modo leitura: só 1 de 3 réplicas do Dados online (precisa de 2 ...)`. No Dados 1: `[modo leitura] escrita recusada`. Saldo e extrato funcionam |
+| 4 | Reabrir o Dados 2 (`./banco.sh dados -Dbanco.replica=2`). Transferir de novo | **feita** |
+| 5 | **O caso do lab:** fechar o Dados 2 e o Dados 1 (agora tudo do Dados está fechado). Abrir **só** o Dados 3 (o mais velho) | `Aguardando quórum: 1 de 2 réplicas (maioria de 3 cópias conhecidas)` |
+| 6 | Abrir o Dados 1 | Dados 3: `Quórum atingido ... Versão mais atual: <a do Dados 1>` e `Pronta: ... (copiada de ...)`. `listar`: os saldos novos. Nada se perdeu |
+
+**Por que nunca perde:** toda escrita ficou em pelo menos 2 das 3 cópias, e quaisquer 2 que religarem têm pelo menos
+uma dessas (duas maiorias sempre têm alguém em comum). **Partição:** se a rede dividir, só o lado com a maioria das
+cópias conhecidas escreve; o outro fica em modo leitura.
+
+## 4h. Partição e merge (consolidar os estados)
+
+Com 3 Dados juntos (`cópias conhecidas 3`). O comando `isolar` simula tirar o cabo de **um** Dados.
+
+| # | O que fazer | O que deve aparecer |
+|---|---|---|
+| 1 | No Dados 3: `isolar` | `Isolada...`. Em ~12 s: Dados 3 `Membros agora: [só ele]`; Dados 1 e 2 `Membros agora: [os dois]` |
+| 2 | No Dados 1: `transferir ana 100 bia` | `Transferido` (2 de 3 prontas). `listar` no Dados 1: versão nova |
+| 3 | No Dados 3: `transferir ana 1 bia` e `listar` | `Banco em modo leitura...`; versão **antiga**, saldos antigos |
+| 4 | No Dados 3: `reconectar` e esperar (~20 s) | Dados 3: `Merge: eu estava no lado menor da partição (versão X; a mais atual é Y)` e `Pronta: versão Y`. Dados 1 e 2: `Merge: minha versão (Y) já é a mais atual` |
+| 5 | `listar` e `montante` nos 3 | mesma versão, mesmos saldos, montante OK |
+
+Dá para fazer também tirando o cabo de verdade de um PC no lab.
 
 ---
 
