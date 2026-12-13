@@ -660,3 +660,32 @@ lenta. Se elas também estiverem lentas, a causa é outra. As mais prováveis de
 de 2). Se continuar lento depois disso, sem quedas recentes, anotar quais operações demoram e investigar.
 
 ---
+
+## 24. O que é o teorema CAP? (para estudar para a apresentação)
+
+O CAP fala de três coisas que um sistema distribuído gostaria de ter:
+
+- **C (Consistência):** todas as cópias têm os mesmos dados. Quem consulta o saldo em qualquer servidor vê o mesmo valor.
+- **A (Disponibilidade):** todo pedido recebe resposta. O sistema nunca diz "agora não dá".
+- **P (Tolerância a Partição):** o sistema continua funcionando mesmo se a rede se dividir em pedaços que não se
+  falam.
+
+**O teorema diz:** quando a rede se divide, **não dá para ter C e A ao mesmo tempo**. É preciso escolher uma das duas.
+
+**Exemplo no nosso banco:** 3 cópias do Dados. A rede se divide: de um lado ficam 2 cópias, do outro fica 1.
+
+- **Escolher A:** os dois lados continuam aceitando transferências. A Ana, que tem $100, gasta $100 de um lado e mais
+  $100 do outro. Todo mundo teve resposta, mas os dados ficaram **diferentes** e o dinheiro saiu duas vezes.
+- **Escolher C:** só o lado com a **maioria** (as 2 cópias) aceita transferências. O lado com 1 cópia fica em
+  **modo leitura** e recusa. Os dados continuam **corretos**, mas quem estava do lado menor não consegue transferir.
+
+**Nós escolhemos C** (o sistema é "CP"): é a correção do item 20 (só escrever com a maioria) e a partição do
+`como_testar.md` 4h. Para um banco, é melhor recusar uma transferência do que deixar o dinheiro sair duas vezes.
+
+**De onde vem:** Eric Brewer propôs a ideia em 2000 (era só uma conjectura). Em 2002, Seth Gilbert e Nancy Lynch
+(MIT) provaram que é verdade. É o artigo citado no relatório: (GILBERT; LYNCH, 2002).
+
+**Frase para a apresentação:** *"Pelo teorema CAP, numa partição é preciso escolher entre consistência e
+disponibilidade. Escolhemos consistência: só o lado com a maioria escreve, e o outro fica só lendo."*
+
+---

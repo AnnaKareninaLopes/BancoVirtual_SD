@@ -229,7 +229,10 @@ pkill -9 -f ServidorDados            # queda "de verdade" do Dados (ou ServidorC
 ./banco.sh parar                     # fecha tudo do banco NESTE PC
 ```
 
-**Religar:** o **mesmo comando** que abriu, com o mesmo `-Dbanco.replica`. Sem ele, o número é 1.
+**Religar:** o **mesmo comando** que abriu, com o mesmo `-Dbanco.replica` (o `tudo` abre as cópias 1 e 2).
+É assim que a cópia acha o próprio arquivo (`estado/dados-N.bin`) e volta com a versão que tinha.
+Com outro número, ela começa como se fosse nova. **Sem** o `-Dbanco.replica`, o número é 1: religar a cópia 2
+sem ele faz ela abrir o arquivo da cópia 1 (e, se a 1 estiver aberta, as duas gravam no mesmo arquivo).
 
 ### Conferir (digitar na janela)
 
